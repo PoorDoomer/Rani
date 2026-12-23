@@ -23,11 +23,7 @@ jobs:
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -p "${VPS_PORT:-22}" -H "$VPS_HOST" > ~/.ssh/known_hosts
-          for u in root deploy ubuntu debian bnadm admin rani; do
-            echo "=== trying user $u ==="
-            if ssh -i ~/.ssh/deploy_key -p "${VPS_PORT:-22}" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 "$u@$VPS_HOST" 'whoami; echo HOME=$HOME; id' 2>&1; then
-              echo "USER_OK=$u"
-            fi
-          done
-          echo "$CMD_B64" | base64 -d | head -c 0
+          echo "LOCAL_KEY_FP=$(ssh-keygen -lf ~/.ssh/deploy_key | awk '{print $2}')"
+          echo "LOCAL_KEY_PUB=$(ssh-keygen -y -f ~/.ssh/deploy_key | cut -d' ' -f1,2)"
+          ssh -i ~/.ssh/deploy_key -p "${VPS_PORT:-22}" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 "$VPS_USER@$VPS_HOST" 'whoami; echo HOME=$HOME; id' 2>&1 || true
           rm -f ~/.ssh/deploy_key /tmp/remote.sh
