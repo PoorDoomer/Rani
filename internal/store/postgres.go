@@ -375,6 +375,9 @@ func (p *PostgresStore) CreateThread(ctx context.Context, board *domain.Board, t
 	op.ThreadID = postNo
 	op.IsOP = true
 	op.IsDeleted = false
+	if op.AuthorName == "" {
+		op.AuthorName = "Charmol"
+	}
 	if op.CreatedAt.IsZero() {
 		op.CreatedAt = now
 	} else {
@@ -499,6 +502,9 @@ func (p *PostgresStore) CreateReply(ctx context.Context, board *domain.Board, po
 	post.PostNo = postNo
 	post.IsOP = false
 	post.IsDeleted = false
+	if post.AuthorName == "" {
+		post.AuthorName = "Charmol"
+	}
 	if post.CreatedAt.IsZero() {
 		post.CreatedAt = now
 	} else {
