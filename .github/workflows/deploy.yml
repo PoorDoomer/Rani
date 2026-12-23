@@ -23,6 +23,25 @@ env:
   IMAGE_NAME: ghcr.io/poordoome/rani
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.c.outputs.enabled }}
+    steps:
+      - id: c
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          if [ -n "$VPS_HOST" ] && [ -n "$VPS_USER" ] && [ -n "$VPS_SSH_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::VPS_HOST / VPS_USER / VPS_SSH_KEY secrets are not configured; image will be built but deploy is skipped. See docs/DEPLOYMENT.md."
+          fi
+
   build-and-push:
     if: ${{ github.event_name != 'workflow_dispatch' || !inputs.skip_build }}
     runs-on: ubuntu-latest
@@ -52,9 +71,9 @@ jobs:
           cache-to: type=gha,mode=max
 
   deploy:
-    needs: [build-and-push]
-    # Run even when build-and-push was skipped via workflow_dispatch(skip_build=true).
-    if: ${{ always() && (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped') && (github.event_name != 'workflow_dispatch' || vars.DEPLOY_ENABLED != 'false') }}
+    needs: [check, build-and-push]
+    # Run when deploy secrets exist and build succeeded (or was intentionally skipped).
+    if: ${{ always() && needs.check.outputs.enabled == 'true' && (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped') && (github.event_name != 'workflow_dispatch' || vars.DEPLOY_ENABLED != 'false') }}
     runs-on: ubuntu-latest
     environment: production
     env:
