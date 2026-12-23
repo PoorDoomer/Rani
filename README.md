@@ -116,7 +116,7 @@ Add these under **Repository → Settings → Secrets and variables → Actions*
 | `VPS_SSH_KEY` | yes | Private key (PEM/OpenSSH) for `VPS_USER`; use a dedicated deploy key |
 | `VPS_KNOWN_HOSTS` | recommended | Output of `ssh-keyscan -p 22 -H <VPS_HOST>`; if unset the workflow falls back to `ssh-keyscan` |
 
-`GITHUB_TOKEN` is provided automatically and is used to push `ghcr.io/poordoome/rani:latest` and `:sha`. CI (`.github/workflows/ci.yml`) runs `go vet` and `go test` on pushes/PRs to `main`.
+`GITHUB_TOKEN` is provided automatically and is used to push `ghcr.io/poordoomer/rani:latest` and `:sha`. CI (`.github/workflows/ci.yml`) runs `go vet` and `go test` on pushes/PRs to `main`.
 
 ## identity-desu OIDC integration
 

@@ -19,7 +19,7 @@ Internet ──80/443──▶ Caddy (TLS, security headers, access log discarde
 
 - A VPS running **Debian 13** with a public IPv4 address, root/sudo access, and inbound TCP **22, 80, 443** allowed.
 - A **Namecheap** account managing `bnadm.com`.
-- GitHub repository admin rights (for Actions secrets) and permission to push packages to GHCR (`ghcr.io/poordoome/rani`).
+- GitHub repository admin rights (for Actions secrets) and permission to push packages to GHCR (`ghcr.io/poordoomer/rani`).
 - Access to **identity-desu** (`https://identity.bnadm.com/api/auth`) to register the Rani OAuth client (optional, for member login).
 - An SSH key pair dedicated to deployments (ed25519 recommended):
 
@@ -116,7 +116,7 @@ Workflows:
 
 - `.github/workflows/ci.yml` — on push/PR to `main`: `go vet ./...`, `go test ./...`, binary builds, and `docker build` (no push).
 - `.github/workflows/deploy.yml` — on push to `main` or manual `workflow_dispatch` (with optional `skip_build`):
-  1. **build-and-push**: logs in to `ghcr.io` with `GITHUB_TOKEN` and pushes `ghcr.io/poordoome/rani:latest` and `ghcr.io/poordoome/rani:<full-sha>`.
+  1. **build-and-push**: logs in to `ghcr.io` with `GITHUB_TOKEN` and pushes `ghcr.io/poordoomer/rani:latest` and `ghcr.io/poordoomer/rani:<full-sha>`.
   2. **deploy**: SSHes to the VPS, runs `git fetch origin main && git reset --hard origin/main` in `~/rani`, then `docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod up -d --build`, and polls `https://rani.bnadm.com/healthz` (30 attempts × 3s). On failure it prints the last 80 log lines and exits non-zero. If required secrets are missing the job fails immediately with a `::error::` listing them.
 
 Add under **GitHub → Settings → Secrets and variables → Actions → Secrets**:
@@ -250,7 +250,7 @@ curl -fsS https://rani.bnadm.com/healthz
 
 The next CI deploy resets the checkout back to `origin/main`; for a permanent rollback, revert the bad commit on `main` (`git revert <BAD_SHA> && git push`) so `git reset --hard origin/main` deploys the fix.
 
-To roll back to a previously pushed GHCR image, pull `ghcr.io/poordoome/rani:<sha>` on the VPS and tag it locally as `rani:local` before running `up -d --no-build`.
+To roll back to a previously pushed GHCR image, pull `ghcr.io/poordoomer/rani:<sha>` on the VPS and tag it locally as `rani:local` before running `up -d --no-build`.
 
 **Option B — database restore:** follow section 10. Database migrations may not be backward-compatible; restore the matching dump if the new release migrated the schema.
 

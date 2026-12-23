@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE_NAME: ghcr.io/poordoome/rani
+  IMAGE_NAME: ghcr.io/poordoomer/rani
 
 jobs:
   check:
