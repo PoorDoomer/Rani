@@ -1,0 +1,30 @@
+# Local design reference — never commit
+design/
+
+# Uncommitted architecture notes
+ARCHITECTURE.md
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secrets/
+
+# Build output & runtime data
+bin/
+dist/
+tmp/
+data/
+*.db
+*.sqlite
+coverage.out
+*.test
+
+# Go workspace
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

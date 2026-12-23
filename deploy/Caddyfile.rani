@@ -1,0 +1,33 @@
+# Caddy site block for Rani (rani.bnadm.com)
+#
+# Install to /etc/caddy/sites/rani.caddy (scripts/vps-bootstrap.sh does this).
+# Make sure the main /etc/caddy/Caddyfile imports the sites directory, e.g.:
+#   import /etc/caddy/sites/*.caddy
+#
+# Automatic HTTPS is enabled by default for the public domain.
+
+rani.bnadm.com {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		# Do not advertise the server software.
+		-Server
+		# Remove Caddy's default `Server: Caddy` if it was already set upstream.
+		-X-Powered-By
+	}
+
+	reverse_proxy 127.0.0.1:8088 {
+		# Preserve the client address only in-memory for the app; Caddy does
+		# not log it (see below).
+		header_up X-Real-IP {remote_host}
+	}
+
+	# Privacy: discard access logs entirely — no client IPs, User-Agents, or
+	# request paths are written to disk by the reverse proxy.
+	log {
+		output discard
+	}
+}

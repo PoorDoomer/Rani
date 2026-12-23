@@ -1,0 +1,65 @@
+# Production stack for rani.bnadm.com
+#
+# Usage on the VPS (from ~/rani):
+#   docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod up -d --build
+#
+# The compose project directory is deploy/compose, so relative paths in
+# env_file are resolved from there (../../.env.prod is the repo root).
+# The build context is ../.. (repo root) and the Dockerfile is at /Dockerfile.
+
+name: rani
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env.prod}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env.prod}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    # Intentionally no `ports:` — PostgreSQL is only reachable on the internal
+    # compose network. Use `docker compose exec postgres psql ...` for access.
+    networks:
+      - rani_internal
+
+  rani:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: rani:local
+    restart: unless-stopped
+    env_file:
+      - ../../.env.prod
+    environment:
+      # Inside the compose network the database host is the service name.
+      # This overrides RANI_DATABASE_URL from .env.prod (the host-side value
+      # is kept for `ranictl` / host tooling).
+      RANI_DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      RANI_LISTEN_ADDR: ":8080"
+      RANI_DATA_DIR: /data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      # Bound to loopback only; Caddy on the host terminates TLS and proxies here.
+      - "127.0.0.1:${RANI_HOST_PORT:-8088}:8080"
+    volumes:
+      - rani_data:/data
+    networks:
+      - rani_internal
+
+networks:
+  rani_internal:
+    driver: bridge
+
+volumes:
+  pgdata:
+  rani_data:

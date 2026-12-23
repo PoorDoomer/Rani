@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test ./...
+
+  postgres-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: rani
+          POSTGRES_PASSWORD: rani_test_password
+          POSTGRES_DB: rani_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rani -d rani_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: PostgreSQL store integration tests
+        env:
+          RANI_TEST_DATABASE_URL: postgres://rani:rani_test_password@127.0.0.1:5432/rani_test?sslmode=disable
+        run: go test -count=1 -v ./internal/store -run TestPostgres
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build binaries
+        run: |
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/out/rani ./cmd/rani
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/out/ranictl ./cmd/ranictl
+      - name: Docker build (no push)
+        run: docker build -t rani:ci .

@@ -1,0 +1,42 @@
+{{define "content"}}
+<div class="sec-h">
+  <span>🔎 قلّب فالمشاركات</span>
+  <span class="more">&raquo;&raquo;</span>
+</div>
+<div class="search-page-box">
+  <form class="search-form" method="get" action="/search" role="search">
+    <input type="text" name="q" value="{{.Query}}" placeholder="كتب كلمة..." aria-label="كلمة البحث">
+    <select name="board" aria-label="التصنيف">
+      <option value="">كل التصنيفات</option>
+      {{range .Boards}}
+      <option value="{{.Slug}}"{{if eq .Slug $.BoardSlug}} selected{{end}}>{{.TitleAr}}</option>
+      {{end}}
+    </select>
+    <button type="submit">قلّب</button>
+  </form>
+</div>
+
+{{if .Query}}
+<div class="sec-h">
+  <span>نتائج البحث: {{.Query}}</span>
+  <span class="more">{{len .Results}}</span>
+</div>
+<div class="search-results">
+  {{range .Results}}
+  <article class="search-result">
+    <div class="search-head">
+      <a class="search-board" href="/{{.BoardSlug}}/">{{.BoardTitle}}</a>
+      <a class="post-no" href="/{{.BoardSlug}}/thread/{{.ThreadID}}#p{{.PostNo}}">No.{{.PostNo}}</a>
+      <span class="post-author">{{.Author}}</span>
+      <span class="post-time">{{.TimeAgo}}</span>
+    </div>
+    <div class="post-body">{{.BodyHTML}}</div>
+  </article>
+  {{else}}
+  <div class="empty">ما لقيناش نتائج لهاد البحث. جرب كلمات أخرى.</div>
+  {{end}}
+</div>
+{{else}}
+<div class="empty">كتب شي كلمة فالخانة الفوق و قلّب فالمشاركات.</div>
+{{end}}
+{{end}}

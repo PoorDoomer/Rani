@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Meta.Title}}</title>
+<meta name="description" content="{{.Meta.Description}}">
+<link rel="canonical" href="{{.Meta.Canonical}}">
+<link rel="stylesheet" href="/static/app.css?v={{.StaticVersion}}">
+</head>
+<body>
+<div class="page">
+
+  <div class="topbar">
+    <div class="date" id="clock">السبت 24 ماي - 14:37</div>
+    <div class="auth">
+      {{if .Member}}
+        <span class="who">👤 {{.Member.DisplayName}}</span>
+        <form method="post" action="/auth/member/logout" class="logout-form">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <button type="submit" class="logout-btn">🚪 خروج</button>
+        </form>
+      {{else}}
+        <a href="/auth/member/login?prompt=create"><span class="icon-pen">✎</span> سجّل</a>
+        <span class="sep">|</span>
+        <a href="/auth/member/login?prompt=login"><span class="icon-key">🔑</span> دخّل</a>
+      {{end}}
+      {{if .IsStaff}}
+        <span class="sep">|</span>
+        <a href="/staff/queue"><span class="icon-shield">🛡</span> الإشراف</a>
+      {{end}}
+    </div>
+  </div>
+
+  <header class="header">
+    <div class="logo-block">
+      <div class="wordmark">
+        <div class="brand">TSWIR.ORG</div>
+        <div class="tagline">صور ، ضحَك ، و كلام زوين !</div>
+      </div>
+      <div class="smiley" aria-hidden="true">
+        <span class="hand">✌️</span>
+        <span class="eye open"></span>
+        <span class="wink"></span>
+        <span class="mouth"><span class="tongue"></span></span>
+      </div>
+    </div>
+
+    <div class="filmstrip" aria-hidden="true">
+      <span class="pin pin-r"></span>
+      <span class="pin pin-g"></span>
+      <span class="pin pin-b"></span>
+      <span class="film-slot slot-1">📷</span>
+      <span class="film-slot slot-2">🌊</span>
+      <span class="film-slot slot-3">🎭</span>
+      <span class="film-slot slot-4">🏖️</span>
+    </div>
+  </header>
+
+  <nav class="nav" aria-label="التنقل الرئيسي">
+    <a href="/" class="{{if eq .Meta.Canonical "/"}}active{{end}}"><span class="ico">🏠</span> الصُفحة الرئيسيّة</a>
+    <a href="/#latest"><span class="ico">⭐</span> صورٌ جديدَة</a>
+    <a href="/#latest"><span class="ico">📋</span> أحدث المشاركات</a>
+    <a href="/#latest"><span class="ico">👁</span> أكثرُ مُشاهدة</a>
+    <a href="/b/"><span class="ico">⬆️</span> أرسل صورَة</a>
+    <a href="/rules"><span class="ico">📒</span> قوانين</a>
+    <a href="/rules#contact"><span class="ico">✉️</span> اتصل بنا</a>
+  </nav>
+
+  <div class="layout">
+    {{if .Boards}}
+    <aside class="sidebar">
+      <div class="panel">
+        <div class="panel-h">عفاك حمّل الصورة</div>
+        <div class="panel-b">
+          <div class="upload-box">
+            <a href="/b/" class="btn"><span class="up">⬆️</span> حمّل صورَة</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-h">قلّب</div>
+        <div class="panel-b">
+          <form class="search-row" method="get" action="/search" role="search">
+            <input type="text" name="q" placeholder="قلّب..." aria-label="قلّب">
+            <button type="submit">قلّب</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-h green">التصنيفات</div>
+        <div class="panel-b">
+          <ul class="cats">
+            {{range .Boards}}
+            <li>
+              <span class="name">
+                <span class="folder">📁</span>
+                <a href="/{{.Slug}}/">{{.TitleAr}}</a>
+              </span>
+              <span class="count">({{.ActiveThreadCount}})</span>
+            </li>
+            {{end}}
+          </ul>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-h purple">إحصائيات</div>
+        <div class="panel-b">
+          <table class="stats">
+            <tr><td class="label">صور فالموقع:</td><td class="val">{{.Stats.ImagesTotalFmt}}</td></tr>
+            <tr><td class="label">مشاركات اليوم:</td><td class="val">{{.Stats.PostsTodayFmt}}</td></tr>
+            <tr><td class="label">مشاركات:</td><td class="val">{{.Stats.TotalPosts}}</td></tr>
+            <tr><td class="label">متصلين الآن:</td><td class="val">{{.Stats.OnlineNow}}</td></tr>
+          </table>
+        </div>
+      </div>
+    </aside>
+    {{end}}
+
+    <main class="content">
+      {{if .Flash}}
+      <div class="flash" role="status">{{.Flash}}</div>
+      {{end}}
+      {{template "content" .}}
+    </main>
+  </div>
+
+  <footer class="footer">
+    <div class="flinks">
+      <a href="/">الصفحة الرئيسية</a><span class="sep">|</span>
+      <a href="/#latest">صور جديدة</a><span class="sep">|</span>
+      <a href="/b/">أرسل صورة</a><span class="sep">|</span>
+      <a href="/#latest">أكثر مشاهدة</a><span class="sep">|</span>
+      <a href="/rules">قوانين</a><span class="sep">|</span>
+      <a href="/rules#contact">اتصل بنا</a><span class="sep">|</span>
+      <a href="/rules">مساعدة</a>
+    </div>
+    <div class="copy">
+      &copy; 2003-2026 TSWIR.ORG — جميع الحقوق محفوظة
+    </div>
+    <div class="badges">
+      <span class="badge"><span class="l">W3C</span><span class="r">XHTML<br>1.0</span></span>
+      <span class="badge css"><span class="l">W3C</span><span class="r">CSS<br>2.0</span></span>
+    </div>
+  </footer>
+
+</div>
+<script src="/static/app.js?v={{.StaticVersion}}" defer></script>
+</body>
+</html>

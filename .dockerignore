@@ -1,0 +1,37 @@
+# Version control & local-only docs
+.git
+.gitignore
+design
+ARCHITECTURE.md
+
+# Local env & secrets (never bake into images)
+.env
+.env.*
+!.env.example
+secrets
+*.pem
+*.key
+*.p12
+
+# Build output & runtime data
+bin
+dist
+tmp
+data
+*.db
+*.sqlite
+coverage.out
+*.test
+
+# Deploy & CI scaffolding
+deploy
+.github
+scripts
+docs
+Makefile
+
+# Editor / OS noise
+.idea
+.vscode
+.DS_Store
+Thumbs.db

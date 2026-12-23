@@ -1,0 +1,103 @@
+{{define "content"}}
+<div class="board-head">
+  <div class="board-title-row">
+    <h1 class="board-title">{{.Board.TitleAr}} — الكتالوج</h1>
+    <a class="view-toggle" href="/{{.Board.Slug}}/">عرض عادي</a>
+  </div>
+  <p class="board-desc">{{.Board.DescriptionAr}}</p>
+</div>
+
+<details class="new-thread" id="new-thread"{{if .FormError}} open{{end}}>
+  <summary>✍️ بدا موضوع جديد</summary>
+  <form class="post-form" method="post" action="{{.PostAction}}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    {{if .FormError}}<div class="form-error">{{.FormError}}</div>{{end}}
+
+    <div class="field">
+      <label for="nt-name">الإسم (اختياري)</label>
+      <input id="nt-name" type="text" name="name" value="{{.FormName}}" placeholder="Charmol" maxlength="48" autocomplete="off">
+    </div>
+
+    <div class="field">
+      <label for="nt-subject">الموضوع</label>
+      <input id="nt-subject" type="text" name="subject" value="{{.FormSubject}}" maxlength="120" autocomplete="off">
+    </div>
+
+    <div class="field">
+      <label for="nt-comment">التعليق</label>
+      <textarea id="nt-comment" name="comment" rows="6" maxlength="8000">{{.FormBody}}</textarea>
+    </div>
+
+    <div class="field">
+      <label for="nt-file">الصورة (اختياري)</label>
+      <input id="nt-file" type="file" name="file" accept="image/jpeg,image/png,image/webp,image/gif">
+    </div>
+
+    <div class="field field-check">
+      <label class="check-label"><input type="checkbox" name="spoiler" value="1"> صورة مخفية (spoiler)</label>
+    </div>
+
+    <div class="field">
+      <label for="nt-captcha">{{.CaptchaQuestion}}</label>
+      <input id="nt-captcha" type="text" name="captcha_answer" maxlength="16" autocomplete="off">
+    </div>
+
+    <input type="hidden" name="pow_challenge" value="{{.PowChallenge}}">
+    <input type="hidden" name="pow_difficulty" value="{{.PowDifficulty}}">
+    <input type="hidden" name="pow_expires" value="{{.PowExpires}}">
+    <input type="hidden" name="pow_sig" value="{{.PowSig}}">
+    <input type="hidden" name="pow_nonce" value="">
+    <input type="hidden" name="captcha_token" value="{{.CaptchaToken}}">
+
+    <div class="form-actions">
+      <button type="submit" class="submit-btn">أرسل الموضوع</button>
+    </div>
+  </form>
+</details>
+
+<div class="sec-h">
+  <span>الكتالوج</span>
+  <span class="more">&raquo;&raquo;</span>
+</div>
+<div class="catalog-grid">
+  {{range .Threads}}
+  <article class="cat-card">
+    <a class="cat-thumb" href="/{{.BoardSlug}}/thread/{{.ID}}">
+      {{if .OP.Media}}
+      <img src="{{.OP.Media.ThumbURL}}" alt="{{if .Subject}}{{.Subject}}{{else}}صورة بلا عنوان{{end}}" loading="lazy">
+      {{else}}
+      <span class="thumb-placeholder" aria-hidden="true">🖼️</span>
+      {{end}}
+    </a>
+    <div class="cat-info">
+      <h3 class="cat-title">
+        <a href="/{{.BoardSlug}}/thread/{{.ID}}">{{if .Subject}}{{.Subject}}{{else}}بلا عنوان{{end}}</a>
+        {{if .IsSticky}}<span class="tag sticky">📌</span>{{end}}
+        {{if .IsLocked}}<span class="tag locked">🔒</span>{{end}}
+      </h3>
+      <div class="cat-meta">
+        <span>💬 {{.ReplyCount}}</span>
+        <span>🖼️ {{.ImageCount}}</span>
+      </div>
+      <div class="cat-meta">
+        <span class="k">آخر تحديث:</span> {{.OP.TimeAgo}}
+      </div>
+    </div>
+  </article>
+  {{else}}
+  <div class="empty">ما كاينش مواضيع فهاد التصنيف دابا. <a href="#new-thread">بدا موضوع جديد</a>.</div>
+  {{end}}
+</div>
+
+{{if or .PrevURL .NextURL}}
+<nav class="pagination" aria-label="الصفحات">
+  {{if .PrevURL}}<a class="prev" href="{{.PrevURL}}">&laquo; السابق</a>{{end}}
+  <span class="pages">صفحة {{.Page}}{{if .TotalPages}} من {{.TotalPages}}{{end}}</span>
+  {{if .NextURL}}<a class="next" href="{{.NextURL}}">التالي &raquo;</a>{{end}}
+</nav>
+{{end}}
+
+<div class="posts-foot">
+  <a href="/{{.Board.Slug}}/">عرض عادي</a>
+</div>
+{{end}}

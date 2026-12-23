@@ -1,0 +1,61 @@
+{{define "content"}}
+<style>
+  .modlog-wrap { direction: rtl; }
+  .modlog-note { background: #fffbe6; border: 1px dashed #d9a400; color: #5a4300; padding: 10px 12px; margin: 0 0 12px; line-height: 1.7; font-size: 12.5px; }
+  .modlog-table-wrap { overflow-x: auto; }
+  .modlog-table { width: 100%; border-collapse: collapse; font-size: 12.5px; background: #fff; }
+  .modlog-table th { background: linear-gradient(#2f7ff0, #1158c8); color: #fff; padding: 8px 6px; border: 1px solid #0d47a1; white-space: nowrap; }
+  .modlog-table td { padding: 7px 6px; border: 1px solid #c9d8ee; vertical-align: top; }
+  .modlog-table tr:nth-child(even) td { background: #f3f8ff; }
+  .modlog-action { display: inline-block; background: #e8f0fe; border: 1px solid #9db8d6; color: #1158c8; border-radius: 4px; padding: 1px 7px; font-family: Consolas, monospace; direction: ltr; font-size: 12px; }
+  .modlog-hash { font-family: Consolas, monospace; font-size: 11px; direction: ltr; word-break: break-all; color: #555; display: inline-block; max-width: 190px; }
+  .modlog-empty { padding: 18px; text-align: center; color: #666; background: #f7faff; border: 1px dashed #9db8d6; }
+  .modlog-foot { margin-top: 14px; text-align: center; }
+</style>
+<section class="panel modlog-wrap">
+  <div class="panel-head">📜 سجل الإشراف — ModLog</div>
+  <div class="panel-body">
+    <p class="modlog-note">
+      🔗 <strong>شفافية و سلسلة Hash:</strong> كل عملية إشراف (حذف، قفل، تثبيت، حظر...) كتسجّل هنا وكتكون مربوطة بسلسلة Hash متسلسلة.
+      أي تبديل فالسجل كيكشفو الهاش، وهادشي باش تعرف شنو دارو المشرفين وعلاش.
+    </p>
+
+    {{if .Entries}}
+    <div class="modlog-table-wrap">
+      <table class="modlog-table" dir="rtl">
+        <thead>
+          <tr>
+            <th>الوقت</th>
+            <th>العملية</th>
+            <th>التصنيف</th>
+            <th>رقم المشاركة</th>
+            <th>السبب</th>
+            <th>المشرف</th>
+            <th>الهاش</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Entries}}
+          <tr>
+            <td>{{.CreatedAtText}}</td>
+            <td><span class="modlog-action">{{.Action}}</span></td>
+            <td>{{if .BoardSlug}}<a href="/{{.BoardSlug}}/">/{{.BoardSlug}}/</a>{{else}}—{{end}}</td>
+            <td>{{if .PostNo}}No.{{.PostNo}}{{else}}—{{end}}</td>
+            <td>{{if .Reason}}{{.Reason}}{{else}}<span style="color:#999">—</span>{{end}}</td>
+            <td>{{if .StaffTag}}<span class="staff-tag">{{.StaffTag}}</span>{{else}}—{{end}}</td>
+            <td><code class="modlog-hash" title="{{.Hash}}">{{.Hash}}</code></td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <div class="modlog-empty">ما كاين حتى عملية مسجلة فالسجل دابا. 👌</div>
+    {{end}}
+
+    <div class="modlog-foot">
+      <a class="btn" href="/">🏠 رجع للصفحة الرئيسية</a>
+    </div>
+  </div>
+</section>
+{{end}}

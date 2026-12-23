@@ -1,0 +1,60 @@
+{{define "content"}}
+<div class="welcome">
+  <div class="txt">
+    <div class="title">{{if .WelcomeTitle}}{{.WelcomeTitle}}{{else}}مرحبا بك في TSWIR.ORG !{{end}}</div>
+    <div class="sub">{{if .WelcomeSub}}{{.WelcomeSub}}{{else}}كلشي هنا Charmol — هدر بحرية و شارك صورك بلا تسجيل.{{end}}</div>
+    <div class="cta"><a href="/b/">{{if .WelcomeCTA}}{{.WelcomeCTA}}{{else}}دخل و بدا النقاش دابا!{{end}}</a></div>
+  </div>
+  <div class="wave" aria-hidden="true">
+    <span class="h">✌️</span>
+    <span class="e l"></span><span class="e r"></span>
+    <span class="m"></span>
+  </div>
+</div>
+
+<section id="latest">
+  <div class="sec-h">
+    <span>أحدث المشاركات</span>
+    <span class="more">&raquo;&raquo;</span>
+  </div>
+  <div class="posts">
+    {{range .Threads}}
+    <article class="post">
+      <div class="thumb">
+        {{if .OP.Media}}
+        <a href="/{{.BoardSlug}}/thread/{{.ID}}"><img src="{{.OP.Media.ThumbURL}}" alt="{{if .Subject}}{{.Subject}}{{else}}صورة بلا عنوان{{end}}" loading="lazy"></a>
+        {{else}}
+        <div class="thumb-placeholder" aria-hidden="true">🖼️</div>
+        {{end}}
+      </div>
+      <div class="info">
+        <div class="ptitle">
+          <a href="/{{.BoardSlug}}/thread/{{.ID}}">{{if .Subject}}{{.Subject}}{{else}}بلا عنوان{{end}}</a>
+          <span class="cam">📷</span>
+        </div>
+        <div class="meta">
+          <div class="cat"><span class="k">التصنيف:</span> <a href="/{{.BoardSlug}}/">{{.BoardTitle}}</a></div>
+          <div><span class="k">من طرف:</span> <a href="/{{.BoardSlug}}/thread/{{.ID}}">{{.OP.AuthorName}}</a></div>
+          <div><span class="k">آخر تحديث:</span> {{.OP.TimeAgo}}</div>
+          <div><span class="k">مشاهدات:</span> {{.ViewCount}} | <span class="k">تعليقات:</span> {{.ReplyCount}}</div>
+        </div>
+      </div>
+      <div class="comments">
+        <div class="ch">آخر التعليقات:</div>
+        {{range .LastReplies}}
+        <div class="c"><b class="u">{{.AuthorName}}:</b> {{.BodyHTML}}</div>
+        {{else}}
+        <div class="c">ما كاينش تعليقات بعد — كون أول واحد يرد!</div>
+        {{end}}
+        <div class="reply"><a href="/{{.BoardSlug}}/thread/{{.ID}}">[ علّق هنا ]</a></div>
+      </div>
+    </article>
+    {{else}}
+    <div class="empty">ما كاينش مشاركات دابا. <a href="/b/">بدا موضوع جديد</a>.</div>
+    {{end}}
+  </div>
+  <div class="posts-foot">
+    <a href="/b/">&laquo; شوف المزيد من المشاركات</a>
+  </div>
+</section>
+{{end}}

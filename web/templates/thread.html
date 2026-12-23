@@ -1,0 +1,154 @@
+{{define "postmedia"}}
+{{if .Media}}
+<div class="media-box{{if .IsSpoilerImg}} spoiler-img{{end}}">
+  <div class="media-head">
+    <button type="button" class="expand-btn" aria-label="كبّر الصورة">🔍 كبّر</button>
+    {{if .IsSpoilerImg}}<button type="button" class="spoiler-btn" aria-label="ورّي الصورة">👁 وريه</button>{{end}}
+    {{if .Media.IsVideo}}<span class="media-kind">🎬 ڤيديو</span>{{end}}
+  </div>
+  <div class="media-thumb">
+    <img src="{{.Media.ThumbURL}}" alt="{{if .OriginalFilename}}{{.OriginalFilename}}{{else}}صورة{{end}}" loading="lazy">
+  </div>
+  <div class="media-full">
+    {{if .Media.IsVideo}}
+    <video controls preload="metadata" src="{{.Media.FullURL}}"></video>
+    {{else}}
+    <img src="{{.Media.FullURL}}" alt="{{if .OriginalFilename}}{{.OriginalFilename}}{{else}}صورة{{end}}" loading="lazy">
+    {{end}}
+    <a class="full-link" href="{{.Media.FullURL}}" target="_blank" rel="noopener">فتح الصورة الأصلية</a>
+  </div>
+</div>
+{{end}}
+{{end}}
+
+{{define "content"}}
+<div class="thread-head">
+  <div class="crumbs">
+    <a href="/">الرئيسية</a> &raquo;
+    <a href="/{{.Board.Slug}}/">{{.Board.TitleAr}}</a> &raquo;
+    <span>موضوع No.{{.Thread.ID}}</span>
+  </div>
+  <h1 class="thread-title">
+    {{if .Thread.Subject}}{{.Thread.Subject}}{{else}}بلا عنوان{{end}}
+    {{if .Thread.IsSticky}}<span class="tag sticky">📌 مثبت</span>{{end}}
+    {{if .Thread.IsLocked}}<span class="tag locked">🔒 مسدود</span>{{end}}
+  </h1>
+  <div class="thread-tools">
+    <a class="quick-reply" href="#reply-form" data-scroll-reply>💬 ردّ</a>
+    <a class="view-toggle" href="/{{.Board.Slug}}/catalog">الكتالوج</a>
+  </div>
+</div>
+
+<div id="thread" data-sse-url="/api/v1/live/{{.Board.Slug}}/thread/{{.Thread.ID}}" data-reply-count="{{.Thread.ReplyCount}}">
+
+  {{with .Thread.OP}}
+  <article class="post op-post" id="p{{.PostNo}}">
+    <div class="post-head">
+      <span class="post-no"><a class="quotelink" href="#p{{.PostNo}}" data-quote="{{.PostNo}}">No.{{.PostNo}}</a></span>
+      <span class="post-author">{{.AuthorName}}</span>
+      {{if .Tripcode}}<span class="trip">{{.Tripcode}}</span>{{end}}
+      {{if .PosterID}}<span class="pid">ID: {{.PosterID}}</span>{{end}}
+      {{if .VerifiedHandle}}<span class="verified">✔ {{.VerifiedHandle}}</span>{{end}}
+      <span class="post-time">{{.TimeAgo}}</span>
+    </div>
+    <h2 class="op-subject">{{if .Subject}}{{.Subject}}{{else}}بلا عنوان{{end}}</h2>
+    {{template "postmedia" .}}
+    <div class="post-body">{{.BodyHTML}}</div>
+    <div class="post-foot">
+      {{if .CanDelete}}
+      <form class="delete-form" method="post" action="/{{.BoardSlug}}/post/{{.PostNo}}/delete">
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <button type="submit" class="delete-btn">حذف</button>
+      </form>
+      {{end}}
+    </div>
+  </article>
+  {{end}}
+
+  <div class="replies">
+    {{range .Posts}}
+    {{if not .IsOP}}
+    <article class="post reply-post" id="p{{.PostNo}}">
+      <div class="post-head">
+        <input type="checkbox" class="quote-check" name="quote" value="{{.PostNo}}" aria-label="اختار الرد {{.PostNo}} للاقتباس">
+        <span class="post-no"><a class="quotelink" href="#p{{.PostNo}}" data-quote="{{.PostNo}}">No.{{.PostNo}}</a></span>
+        <a class="quote-btn" href="#reply-form" data-quote="{{.PostNo}}">&gt;&gt;{{.PostNo}}</a>
+        <span class="post-author">{{.AuthorName}}</span>
+        {{if .Tripcode}}<span class="trip">{{.Tripcode}}</span>{{end}}
+        {{if .PosterID}}<span class="pid">ID: {{.PosterID}}</span>{{end}}
+        {{if .VerifiedHandle}}<span class="verified">✔ {{.VerifiedHandle}}</span>{{end}}
+        <span class="post-time">{{.TimeAgo}}</span>
+      </div>
+      {{if .Subject}}<div class="reply-subject">{{.Subject}}</div>{{end}}
+      {{template "postmedia" .}}
+      <div class="post-body">{{.BodyHTML}}</div>
+      {{with index $.Backlinks .PostNo}}
+      <div class="backlinks">ردود:
+        {{range .}}<a class="quotelink" href="#p{{.}}">&gt;&gt;{{.}}</a> {{end}}
+      </div>
+      {{end}}
+      <div class="post-foot">
+        {{if .CanDelete}}
+        <form class="delete-form" method="post" action="/{{.BoardSlug}}/post/{{.PostNo}}/delete">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <button type="submit" class="delete-btn">حذف</button>
+        </form>
+        {{end}}
+      </div>
+    </article>
+    {{end}}
+    {{end}}
+  </div>
+
+  {{if .Thread.IsLocked}}
+  <div class="lock-notice" id="reply-form">🔒 هاد الموضوع مسدود. ما يمكنش تزيد ردود جديدة، ولكن تقدر تقرا كلشي.</div>
+  {{else}}
+  <section class="reply-box" id="reply-form">
+    <div class="sec-h">
+      <span>✍️ أضف رد</span>
+      <span class="more">&raquo;&raquo;</span>
+    </div>
+    <form class="post-form reply-form" method="post" action="{{.PostAction}}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      {{if .ReplyError}}<div class="form-error reply-error">{{.ReplyError}}</div>{{end}}
+
+      <div class="field">
+        <label for="rf-name">الإسم (اختياري)</label>
+        <input id="rf-name" type="text" name="name" value="{{.FormName}}" placeholder="Charmol" maxlength="48" autocomplete="off">
+      </div>
+
+      <div class="field">
+        <label for="rf-comment">التعليق</label>
+        <textarea id="rf-comment" name="comment" rows="6" maxlength="8000">{{.FormBody}}</textarea>
+      </div>
+
+      <div class="field">
+        <label for="rf-file">الصورة (اختياري)</label>
+        <input id="rf-file" type="file" name="file" accept="image/jpeg,image/png,image/webp,image/gif">
+      </div>
+
+      <div class="field field-check">
+        <label class="check-label"><input type="checkbox" name="spoiler" value="1"> صورة مخفية (spoiler)</label>
+        <label class="check-label"><input type="checkbox" name="sage" value="1"> رفع بلا bump (sage)</label>
+      </div>
+
+      <div class="field">
+        <label for="rf-captcha">{{.CaptchaQuestion}}</label>
+        <input id="rf-captcha" type="text" name="captcha_answer" maxlength="16" autocomplete="off">
+      </div>
+
+      <input type="hidden" name="pow_challenge" value="{{.PowChallenge}}">
+      <input type="hidden" name="pow_difficulty" value="{{.PowDifficulty}}">
+      <input type="hidden" name="pow_expires" value="{{.PowExpires}}">
+      <input type="hidden" name="pow_sig" value="{{.PowSig}}">
+      <input type="hidden" name="pow_nonce" value="">
+      <input type="hidden" name="captcha_token" value="{{.CaptchaToken}}">
+
+      <div class="form-actions">
+        <button type="submit" class="submit-btn">أرسل الرد</button>
+      </div>
+    </form>
+  </section>
+  {{end}}
+</div>
+{{end}}

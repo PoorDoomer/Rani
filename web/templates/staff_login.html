@@ -1,0 +1,63 @@
+{{define "content"}}
+<style>
+  .stafflogin-card { max-width: 440px; margin: 0 auto; direction: rtl; }
+  .stafflogin-note { background: #fffbe6; border: 1px dashed #d9a400; color: #5a4300; padding: 10px 12px; margin: 0 0 12px; line-height: 1.7; font-size: 12.5px; }
+  .stafflogin-note code { background: #2b2b2b; color: #ffe066; padding: 1px 6px; border-radius: 3px; direction: ltr; display: inline-block; font-family: Consolas, monospace; }
+  .stafflogin-error { background: #ffe3e3; border: 1px solid #e05252; color: #9b1c1c; padding: 9px 12px; margin: 0 0 12px; border-radius: 4px; font-weight: bold; }
+  .stafflogin-form .row { margin-bottom: 11px; }
+  .stafflogin-form label { display: block; font-weight: bold; color: #1158c8; margin-bottom: 4px; }
+  .stafflogin-form input[type=text],
+  .stafflogin-form input[type=password] { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid #9db8d6; border-radius: 4px; font: inherit; background: #fff; }
+  .stafflogin-form input:focus { outline: 2px solid #2f7ff0; border-color: #2f7ff0; }
+  .stafflogin-form .hint { color: #777; font-size: 11.5px; margin-top: 3px; }
+  .stafflogin-form .submit-row { text-align: center; margin-top: 15px; }
+  .stafflogin-form button { background: linear-gradient(#2f7ff0, #1158c8); color: #fff; border: 1px solid #0d47a1; border-radius: 5px; padding: 8px 26px; font: inherit; font-weight: bold; cursor: pointer; }
+  .stafflogin-form button:hover { filter: brightness(1.08); }
+  .stafflogin-links { text-align: center; margin-top: 13px; font-size: 12.5px; }
+  .stafflogin-links a { color: #1158c8; margin: 0 6px; }
+</style>
+<section class="panel stafflogin-card">
+  <div class="panel-head">🛡 دخول فريق الإشراف</div>
+  <div class="panel-body">
+    {{if .NeedsSetup}}
+    <p class="stafflogin-note">
+      ⚠️ <strong>ما كاين حتى حساب مشرف بعد.</strong><br>
+      سير للسيرفر و شغّل الأمر <code>ranictl staff create</code> باش تصاوب أول حساب مشرف، ومن بعد ارجع aquí و دخل.
+    </p>
+    {{end}}
+
+    {{if .Error}}
+    <div class="stafflogin-error" role="alert">⚠️ {{.Error}}</div>
+    {{end}}
+
+    <form class="stafflogin-form" method="post" action="/staff/login" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+      <div class="row">
+        <label for="staff-username">👤 اسم المستخدم</label>
+        <input id="staff-username" type="text" name="username" required maxlength="64" autocomplete="username" dir="ltr" placeholder="username">
+      </div>
+
+      <div class="row">
+        <label for="staff-password">🔑 كلمة السر</label>
+        <input id="staff-password" type="password" name="password" required autocomplete="current-password" dir="ltr" placeholder="••••••••">
+      </div>
+
+      <div class="row">
+        <label for="staff-totp">📱 رمز TOTP (تطبيق المصادقة)</label>
+        <input id="staff-totp" type="text" name="totp" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="one-time-code" dir="ltr" placeholder="123456">
+        <div class="hint">دخّل الرمز المكوّن من 6 أرقام من تطبيق المصادقة ديالك.</div>
+      </div>
+
+      <div class="submit-row">
+        <button type="submit">دخول 🛡</button>
+      </div>
+    </form>
+
+    <div class="stafflogin-links">
+      <a href="/">🏠 الصفحة الرئيسية</a> |
+      <a href="/modlog">📜 سجل الإشراف</a>
+    </div>
+  </div>
+</section>
+{{end}}
