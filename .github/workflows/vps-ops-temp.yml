@@ -1,0 +1,28 @@
+name: VPS Ops (temporary)
+on:
+  workflow_dispatch:
+    inputs:
+      cmd_b64:
+        description: Base64-encoded shell script
+        required: true
+permissions:
+  contents: read
+jobs:
+  ssh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run remote command
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          CMD_B64: ${{ inputs.cmd_b64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "${VPS_PORT:-22}" -H "$VPS_HOST" > ~/.ssh/known_hosts
+          echo "$CMD_B64" | base64 -d > /tmp/remote.sh
+          ssh -i ~/.ssh/deploy_key -p "${VPS_PORT:-22}" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$VPS_USER@$VPS_HOST" 'bash -s' < /tmp/remote.sh
+          rm -f ~/.ssh/deploy_key /tmp/remote.sh
