@@ -1,285 +1,229 @@
 # Rani Production Deployment Runbook
 
-Target: **https://rani.bnadm.com** on a single Debian 13 (trixie) VPS, running Docker Compose (PostgreSQL 17 + Rani) behind Caddy with automatic HTTPS.
+Target: **https://rani.bnadm.com** on a single Debian 13 (trixie) VPS using a native systemd service, PostgreSQL 17, and the host's existing Caddy reverse proxy.
 
 ```text
-Internet ──80/443──▶ Caddy (TLS, security headers, access log discarded)
-                         │ reverse_proxy 127.0.0.1:8088
-                         ▼
-               Docker Compose project "rani" (deploy/compose/docker-compose.prod.yml)
-                 ├─ rani      :8080 inside container, /data volume, non-root uid 10001
-                 └─ postgres  postgres:17-alpine, pgdata volume, no published port
+Internet ──HTTPS (80/443)──▶ Caddy (host, automatic TLS, access log discarded)
+                                 │ reverse_proxy 127.0.0.1:8088
+                                 ▼
+                     rani.service (systemd, user rani)
+                       ├─ binary:   /opt/rani/bin/rani
+                       ├─ web:      /opt/rani/web/{static,templates}
+                       ├─ state:    /var/lib/rani (uploads / media)
+                       └─ env:      /etc/rani/rani.env (root-only, 0600)
+                                 │
+                                 ▼
+                     PostgreSQL 17 (127.0.0.1:5432, db rani, user rani)
 ```
 
-> Never commit `.env.prod`, private keys, or real server IPs to the repository. Values shown as `<...>` are placeholders.
+> Never commit `/etc/rani/rani.env`, private keys, or real server IPs to the repository. `deploy/compose/` and `Dockerfile` remain available as an optional containerized alternative, but the production VPS runs the native systemd layout above.
 
 ---
 
-## 1. Prerequisites
+## 1. DNS (Namecheap)
 
-- A VPS running **Debian 13** with a public IPv4 address, root/sudo access, and inbound TCP **22, 80, 443** allowed.
-- A **Namecheap** account managing `bnadm.com`.
-- GitHub repository admin rights (for Actions secrets) and permission to push packages to GHCR (`ghcr.io/poordoomer/rani`).
-- Access to **identity-desu** (`https://identity.bnadm.com/api/auth`) to register the Rani OAuth client (optional, for member login).
-- An SSH key pair dedicated to deployments (ed25519 recommended):
+In **Namecheap → Domain List → bnadm.com → Manage → Advanced DNS**, add/verify:
+
+| Type | Host | Value | TTL |
+| :--- | :--- | :--- | :--- |
+| A Record | `rani` | VPS public IPv4 | Automatic |
+| AAAA Record | `rani` | VPS public IPv6 | Automatic |
+
+Ensure BasicDNS is active, no conflicting `rani` CNAME/redirect exists, and any CAA record permits `letsencrypt.org` / `pki.goog`. Caddy issues and renews the certificate automatically once DNS resolves to the VPS.
+
+## 2. VPS prerequisites (Debian 13)
 
 ```bash
-ssh-keygen -t ed25519 -C "rani-deploy" -f ~/.ssh/rani_deploy -N ""
-# Add ~/.ssh/rani_deploy.pub to the VPS user's ~/.ssh/authorized_keys
+apt-get update
+apt-get install -y postgresql postgresql-client curl openssl
+command -v caddy || apt-get install -y caddy
+systemctl enable --now postgresql caddy
 ```
 
-## 2. DNS record (Namecheap)
+- Firewall: allow TCP 22, 80, 443 (PostgreSQL stays bound to `127.0.0.1`).
+- Existing sites on the same host (e.g. `identity.bnadm.com`, `mochi.bnadm.com`) must not be modified when adding Rani.
 
-Create the record **before** starting Caddy so the ACME certificate challenge succeeds:
-
-1. Log in to Namecheap → **Domain List** → `bnadm.com` → **Manage** → **Advanced DNS**.
-2. Add a record:
-   - **Type:** `A Record`
-   - **Host:** `rani`
-   - **Value:** `<VPS_PUBLIC_IPV4>`
-   - **TTL:** Automatic (or 5 min while setting up)
-3. (Optional) Add `AAAA` for IPv6 if the VPS has one.
-4. Do **not** enable Namecheap redirect/URL forwarding for `rani`.
-5. Verify propagation before deploying:
+Create the database role and database (use a random password; keep it in `/etc/rani/rani.env` only):
 
 ```bash
-getent hosts rani.bnadm.com
-# or from your workstation:
-nslookup rani.bnadm.com
+runuser -u postgres -- psql -c "CREATE ROLE rani LOGIN PASSWORD '<RANI_DB_PASSWORD>';"
+runuser -u postgres -- createdb -O rani rani
 ```
 
-Caddy stores certificates under `/var/lib/caddy/.local/share/caddy` and renews them automatically. Ports 80 (HTTP-01 + redirect) and 443 (HTTPS) must be reachable from the internet.
-
-## 3. VPS bootstrap
-
-SSH to the VPS as a sudo-capable user and run `scripts/vps-bootstrap.sh` (from the repo you cloned manually, or fetched):
+## 3. System user, directories, environment
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git curl
-git clone https://github.com/PoorDoomer/Rani.git ~/rani
-sudo bash ~/rani/scripts/vps-bootstrap.sh
+useradd --system --no-create-home --home-dir /opt/rani --shell /usr/sbin/nologin rani
+mkdir -p /opt/rani /var/lib/rani /etc/rani
+chown -R rani:rani /var/lib/rani && chmod 700 /var/lib/rani
+chmod 700 /etc/rani
 ```
 
-The script is idempotent and does the following:
+Create `/etc/rani/rani.env` from `.env.example` (mode `0600`, owned by root) with at minimum:
 
-1. Installs `docker.io`, the Docker Compose v2 plugin, `caddy`, `git`, `curl`, `openssl` (only what is missing).
-2. Clones `https://github.com/PoorDoomer/Rani.git` to `~/rani`, or fetches and hard-resets to `origin/main` if it already exists.
-3. Creates `~/rani/.env.prod` from `.env.example` with `chmod 600` and replaces every HMAC secret and `POSTGRES_PASSWORD` with `openssl rand -hex` output. Existing `.env.prod` files are left untouched. Secret values are never printed.
-4. Installs `deploy/Caddyfile.rani` to `/etc/caddy/sites/rani.caddy` and ensures `/etc/caddy/Caddyfile` contains `import /etc/caddy/sites/*.caddy`. If the stock Debian welcome-site `Caddyfile` is detected, it is backed up to `/etc/caddy/Caddyfile.orig` and replaced.
-5. Runs `caddy validate` and reloads Caddy.
+```dotenv
+RANI_ENV=production
+RANI_LISTEN_ADDR=127.0.0.1:8088
+RANI_BASE_URL=https://rani.bnadm.com
+RANI_DRIVER=postgres
+RANI_DATABASE_URL=postgres://rani:<RANI_DB_PASSWORD>@127.0.0.1:5432/rani?sslmode=disable
+RANI_AUTO_MIGRATE=true
+RANI_DATA_DIR=/var/lib/rani
+RANI_STATIC_DIR=/opt/rani/web/static
+RANI_TEMPLATES_DIR=/opt/rani/web/templates
+RANI_MEDIA_MAX_BYTES=8388608
+# One independent random secret per RANI_*_SECRET variable (openssl rand -hex 32)
+# OIDC (optional member login; anonymous posting never depends on it)
+RANI_OIDC_ISSUER=https://identity.bnadm.com/api/auth
+RANI_OIDC_CLIENT_ID=<client_id>
+RANI_OIDC_CLIENT_SECRET=<client_secret>
+RANI_OIDC_REDIRECT_URI=https://rani.bnadm.com/auth/member/callback
+RANI_OIDC_SCOPES="openid profile email"
+```
 
-If you use `ufw`, allow HTTP/HTTPS: `sudo ufw allow 80,443/tcp`.
+> `RANI_OIDC_SCOPES` contains spaces; when sourcing this file in a shell use a `while read` loop rather than `. /etc/rani/rani.env`. systemd reads it natively.
 
-## 4. Configure `.env.prod`
+The schema is embedded in the binary and applied on startup when `RANI_AUTO_MIGRATE=true`; it seeds the default boards (`dahk`, `memes`, `kouzina`, `safar`, `fann`, `ashab`, `akhra`, `b`).
 
-`~/rani/.env.prod` is read by both Compose (for `POSTGRES_*`, `RANI_HOST_PORT` interpolation and `env_file`) and the `rani` container. Keep it `chmod 600`.
+## 4. Systemd service
 
-| Variable | Notes |
-| :--- | :--- |
-| `RANI_ENV=production` | Enables production behavior |
-| `RANI_LISTEN_ADDR=:8080` | Listen address inside the container |
-| `RANI_BASE_URL=https://rani.bnadm.com` | Canonical URL, cookies and OIDC redirect base |
-| `RANI_DRIVER=postgres` | `memory` is dev-only |
-| `RANI_DATABASE_URL` | Compose overrides this for the `rani` service to `postgres://POSTGRES_USER:POSTGRES_PASSWORD@postgres:5432/POSTGRES_DB?sslmode=disable`; the file value (127.0.0.1) is for host-side tooling |
-| `RANI_AUTO_MIGRATE=true` | Applies embedded migrations on startup |
-| `RANI_DATA_DIR=/data` | Persisted in the `rani_data` volume |
-| `RANI_STATIC_DIR=web/static`, `RANI_TEMPLATES_DIR=web/templates` | Baked into the image at `/app/web` |
-| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Used by the `postgres` service |
-| `RANI_HOST_PORT=8088` | Loopback port Caddy proxies to (`127.0.0.1:8088`) |
-| `RANI_*_SECRET` | Independent HMAC keys; generated by the bootstrap script |
-| `RANI_OIDC_*` | Fill in after registering the OAuth client (section 7) |
-| `RANI_MEDIA_MAX_BYTES` | Upload cap in bytes (default `8388608` = 8 MiB) |
-
-**Changing the DB password later:** update `POSTGRES_PASSWORD` and the password in `RANI_DATABASE_URL`, then `ALTER ROLE` inside PostgreSQL and recreate the `rani` container. Keep `POSTGRES_USER`/`POSTGRES_DB` consistent with the existing volume; changing them requires a dump/restore.
-
-Staff accounts are **not** configured here — use `ranictl staff create` (section 9).
-
-## 5. First deploy (manual)
+Install `deploy/rani.service`:
 
 ```bash
-cd ~/rani
-docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod up -d --build
-docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod ps
+install -m 644 deploy/rani.service /etc/systemd/system/rani.service
+systemctl daemon-reload
+systemctl enable --now rani
+systemctl status rani --no-pager
+curl -fsS http://127.0.0.1:8088/healthz
+```
+
+Security hardening in the unit: dedicated unprivileged `rani` user, `ProtectSystem=strict`, `ProtectHome=true`, `PrivateTmp=true`, `NoNewPrivileges=true`, `ReadWritePaths=/var/lib/rani`, restricted address families and kernel tunables.
+
+## 5. Caddy for rani.bnadm.com
+
+Add a site block (see `deploy/Caddyfile.rani`) to the host Caddyfile **without replacing existing site blocks**, and add a redirect inside the existing `:80` catch-all block:
+
+```caddyfile
+:80 {
+    # existing @mochi / @identity redirects ...
+    @rani host rani.bnadm.com
+    redir @rani https://rani.bnadm.com{uri} 308
+    respond "Misdirected request" 421
+}
+
+rani.bnadm.com {
+    encode zstd gzip
+    request_body { max_size 12MB }
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+        Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+        -Server
+    }
+    reverse_proxy 127.0.0.1:8088 {
+        transport http { dial_timeout 5s; response_header_timeout 120s }
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-Proto https
+    }
+    log { output discard }
+}
+```
+
+Validate and reload without downtime:
+
+```bash
+cp -a /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-$(date +%s)
+caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+systemctl reload caddy
 curl -fsS https://rani.bnadm.com/healthz
 ```
 
-Notes:
+If the host's Caddy is containerized or managed elsewhere, add the same blocks to that configuration instead.
 
-- Run Compose **from the repo root** with the explicit `-f deploy/compose/... --env-file .env.prod` flags. The compose file lives in `deploy/compose/`, so its relative `build.context: ../..` and `env_file: ../../.env.prod` resolve to the repo root.
-- PostgreSQL has no published port; only `rani` listens on `127.0.0.1:8088` (override with `RANI_HOST_PORT`), and Caddy proxies to it.
-- The container image runs as uid `10001` (`rani`), with `/data` as the only volume. The built-in `HEALTHCHECK` calls `/app/rani -healthcheck`.
-- If you add private GHCR packages later, run `docker login ghcr.io` on the VPS. The default deploy builds the image locally from source and does not require a registry login.
+## 6. GitHub Actions deployment
 
-## 6. GitHub Actions (CI/CD) and secrets
+Workflow: `.github/workflows/deploy.yml` (push to `main` or manual dispatch).
 
-Workflows:
+1. Runs `go vet`, `go test`, builds static Linux amd64 binaries (`rani`, `ranictl`), and packages `bin/` + `web/`.
+2. Uploads the archive over SSH (scp) using the `VPS_*` secrets.
+3. Remote script extracts to `/opt/rani.new`, swaps atomic `/opt/rani` (previous kept at `/opt/rani.prev` for rollback), preserves `/etc/rani/rani.env` and `/var/lib/rani`, restarts `rani.service`, waits for local `/healthz` and public HTTPS `/healthz`.
 
-- `.github/workflows/ci.yml` — on push/PR to `main`: `go vet ./...`, `go test ./...`, binary builds, and `docker build` (no push).
-- `.github/workflows/deploy.yml` — on push to `main` or manual `workflow_dispatch` (with optional `skip_build`):
-  1. **build-and-push**: logs in to `ghcr.io` with `GITHUB_TOKEN` and pushes `ghcr.io/poordoomer/rani:latest` and `ghcr.io/poordoomer/rani:<full-sha>`.
-  2. **deploy**: SSHes to the VPS, runs `git fetch origin main && git reset --hard origin/main` in `~/rani`, then `docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod up -d --build`, and polls `https://rani.bnadm.com/healthz` (30 attempts × 3s). On failure it prints the last 80 log lines and exits non-zero. If required secrets are missing the job fails immediately with a `::error::` listing them.
+Repository secrets (**Settings → Secrets and variables → Actions**):
 
-Add under **GitHub → Settings → Secrets and variables → Actions → Secrets**:
-
-| Secret | Required | Value |
+| Secret | Required | Description |
 | :--- | :---: | :--- |
-| `VPS_HOST` | yes | VPS hostname or public IPv4 |
-| `VPS_USER` | yes | SSH user owning `~/rani` and able to run `docker compose` (add to the `docker` group or use root) |
-| `VPS_PORT` | no | SSH port; defaults to `22` when unset |
-| `VPS_SSH_KEY` | yes | Full private key for the deploy keypair (including BEGIN/END lines) |
-| `VPS_KNOWN_HOSTS` | recommended | Output of `ssh-keyscan -p <port> -H <VPS_HOST>` (pins the host key). If absent, the workflow falls back to `ssh-keyscan` at deploy time. |
+| `VPS_HOST` | yes | VPS IPv4 / hostname |
+| `VPS_USER` | yes | SSH user (deploy key is authorized for `root`) |
+| `VPS_PORT` | no | SSH port (default `22`) |
+| `VPS_SSH_KEY` | yes | Private ed25519 deploy key |
+| `VPS_KNOWN_HOSTS` | recommended | `ssh-keyscan -H <VPS_HOST>` line (fallback: live scan) |
 
-Get the known-hosts value from a trusted network:
+`VPS_KNOWN_HOSTS` pins the VPS host key. Rotate the deploy key by generating a new ed25519 key, appending its public key to `/root/.ssh/authorized_keys`, updating `VPS_SSH_KEY`, and removing the old key.
+
+## 7. Staff accounts
+
+Never store staff passwords/TOTP secrets in the repo or environment files.
 
 ```bash
-ssh-keyscan -p 22 -H <VPS_HOST>
+# Load env safely (handles spaces in RANI_OIDC_SCOPES)
+while IFS='=' read -r k v; do case "$k" in ''|\#*) continue;; esac; export "$k=$v"; done < <(grep -v '^#' /etc/rani/rani.env)
+
+RANI_STAFF_PASSWORD='<strong-password>' \
+  /opt/rani/bin/ranictl staff create --username <name> --role admin
+
+# Other useful commands
+/opt/rani/bin/ranictl migrate
+RANI_PASS_ISSUE_SECRET=... /opt/rani/bin/ranictl pass issue --url https://rani.bnadm.com --count 10
 ```
 
-The workflow uses a `production` GitHub environment (create it if you want required reviewers) and serializes deploys with the `deploy-production` concurrency group. `GITHUB_TOKEN` needs the `packages: write` permission already declared in the workflow; if the repo belongs to an org that restricts package writes, enable **Packages: write** for the repository.
+Roles: `janitor`, `mod`, `gmod`, `admin`. Staff sign in at `https://rani.bnadm.com/staff/login` with username, password, and TOTP code; moderation runs from `/staff/queue` and actions are recorded in the public `/modlog`.
 
-## 7. Register the Rani OAuth client in identity-desu
+## 8. identity-desu OIDC client
 
-Member login uses **identity-desu** as an OIDC provider. Anonymous browsing/posting works without it.
+`identity-desu` (`/opt/identity-desu` on the same VPS) serves OIDC at `https://identity.bnadm.com/api/auth`.
 
-1. Open the identity-desu admin/client console for `https://identity.bnadm.com/api/auth` (issuer URL).
-2. Create a new OAuth/OIDC client for Rani:
-   - **Client name:** Rani (TSWIR.ORG)
-   - **Redirect URI:** `https://rani.bnadm.com/auth/member/callback`
-   - **Scopes:** `openid profile email`
-   - **Client type:** confidential (generates a client ID and secret)
-3. Put the credentials in `~/rani/.env.prod`:
-   ```dotenv
-   RANI_OIDC_ISSUER=https://identity.bnadm.com/api/auth
-   RANI_OIDC_CLIENT_ID=<client id>
-   RANI_OIDC_CLIENT_SECRET=<client secret>
-   RANI_OIDC_REDIRECT_URI=https://rani.bnadm.com/auth/member/callback
-   RANI_OIDC_SCOPES=openid profile email
-   ```
-4. Apply: `docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod up -d` (recreates `rani` with the new env).
-5. Open `https://rani.bnadm.com/auth/member/login` in a private window and complete a round-trip. Rani stores only the OIDC `sub`, handle and display name — no email is persisted.
+Rani's client is registered in the `oauthClient` table of `/var/lib/identity-desu/identity.sqlite` with:
 
-For local dev, register a second redirect URI `http://localhost:8080/auth/member/callback` on the same or a separate dev client.
+- Name: `Rani`
+- Redirect URI: `https://rani.bnadm.com/auth/member/callback`
+- Post-logout URI: `https://rani.bnadm.com/`
+- Scopes: `openid profile email` (plus `offline_access`)
+- Grant types: `authorization_code`, `refresh_token`
+- Token auth method: `client_secret_basic`
+- Application type: `web`
 
-## 8. Caddy
+The credentials are written directly into `/etc/rani/rani.env` (`0600`), never printed or committed. Before changing the identity DB, take a hot backup (`VACUUM INTO`, or the identity service's own backup procedure) and verify `https://identity.bnadm.com/health` + `https://mochi.bnadm.com/api/health` afterward. Test the flow at `https://rani.bnadm.com/auth/member/login?prompt=login`: it must redirect to the identity sign-in page with PKCE/state/nonce.
 
-- Source of truth: `deploy/Caddyfile.rani` → installed as `/etc/caddy/sites/rani.caddy`.
-- Site: `rani.bnadm.com` with automatic HTTPS, `encode zstd gzip`, `reverse_proxy 127.0.0.1:8088`, and headers `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `-Server`.
-- **No access logs:** `log { output discard }` — Caddy writes no client IPs, user agents or request paths to disk.
-- Validate and reload after edits:
-  ```bash
-  sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-  sudo systemctl reload caddy
-  sudo journalctl -u caddy -n 50 --no-pager   # service/ACME errors only
-  ```
-- The Caddy process log (`journalctl -u caddy`) can still contain ACME/domain messages but not per-request access logs.
-
-## 9. Staff accounts (`ranictl`)
-
-Staff accounts live in the database. Passwords are prompted for and hashed; never put them in `.env.prod` or commit them.
+## 9. Operations
 
 ```bash
-cd ~/rani
-docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod exec rani \
-  /app/ranictl staff create --username <name> --role admin
-```
-
-- Roles: `janitor`, `mod`, `gmod`, `admin` (least privilege — use `admin` only for the owner).
-- Sign in at `https://rani.bnadm.com/staff/login` (password + TOTP when enabled).
-- Run `ranictl --help` / `ranictl staff --help` inside the container for the exact flags available in your build.
-- To run `ranictl` from the host instead, build it and export the same `RANI_DATABASE_URL` (host form: `postgres://<user>:<pass>@127.0.0.1:5432/<db>?sslmode=disable`) — note Postgres is not published on the host by default, so use `docker compose exec` unless you deliberately tunnel/forward the port.
-
-## 10. Backups (PostgreSQL + media)
-
-Database dump (custom format, compressed):
-
-```bash
-cd ~/rani
-mkdir -p ~/backups
-docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod \
-  exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
-  > ~/backups/rani-$(date +%F-%H%M).dump
-```
-
-Restore (stop `rani` first to avoid writes):
-
-```bash
-cd ~/rani
-docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod stop rani
-docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod \
-  exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' \
-  < ~/backups/rani-<timestamp>.dump
-docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod start rani
-```
-
-Media / runtime data volume (content-addressed uploads under `/data`):
-
-```bash
-docker run --rm -v rani_rani_data:/data:ro -v ~/backups:/backup alpine \
-  tar czf /backup/rani-data-$(date +%F).tgz -C /data .
-```
-
-Automate both with a cron entry (e.g. `/etc/cron.d/rani-backup`, 03:30 daily) and copy dumps off-site (encrypted). Test a restore periodically into a scratch database.
-
-## 11. Logs and health
-
-```bash
-cd ~/rani
-DC="docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod"
-
-$DC ps                          # service state + health
-$DC logs -f --tail=200 rani     # app logs (should contain no raw IPs)
-$DC logs --tail=100 postgres    # database logs
+# Logs (no raw IPs or secrets)
+journalctl -u rani -f
 journalctl -u caddy -n 50 --no-pager
-curl -fsS https://rani.bnadm.com/healthz
+
+# Service control
+systemctl restart rani
+systemctl status rani --no-pager
+
+# Backups
+runuser -u postgres -- pg_dump -Fc rani > /root/rani-db-$(date +%F).dump
+tar -C /var/lib -czf /root/rani-media-$(date +%F).tar.gz rani
+# Keep backups root-only (0600) and off-site; test restore periodically.
+
+# Rollback to previous binary/web release
+systemctl stop rani
+mv /opt/rani /opt/rani.failed && mv /opt/rani.prev /opt/rani
+systemctl start rani
+curl -fsS http://127.0.0.1:8088/healthz
 ```
 
-App logs go to stdout/stderr and are rotated by the Docker json-file driver; configure `log-opts` in `/etc/docker/daemon.json` if you need stricter retention.
+### Troubleshooting
 
-## 12. Rolling back
-
-**Option A — roll back the code and rebuild (fastest for a bad merge):**
-
-```bash
-cd ~/rani
-git fetch origin
-git log --oneline -10 origin/main         # find the last good commit <GOOD_SHA>
-git checkout --detach <GOOD_SHA>
-docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod up -d --build
-curl -fsS https://rani.bnadm.com/healthz
-```
-
-The next CI deploy resets the checkout back to `origin/main`; for a permanent rollback, revert the bad commit on `main` (`git revert <BAD_SHA> && git push`) so `git reset --hard origin/main` deploys the fix.
-
-To roll back to a previously pushed GHCR image, pull `ghcr.io/poordoomer/rani:<sha>` on the VPS and tag it locally as `rani:local` before running `up -d --no-build`.
-
-**Option B — database restore:** follow section 10. Database migrations may not be backward-compatible; restore the matching dump if the new release migrated the schema.
-
-## 13. Troubleshooting
-
-| Symptom | Checks / fixes |
+| Symptom | Check |
 | :--- | :--- |
-| Caddy serves no certificate for `rani.bnadm.com` | DNS A record not pointing at the VPS yet, or ports 80/443 blocked. Check `getent hosts rani.bnadm.com`, firewall (`ufw status`), and `journalctl -u caddy`. Caddy retries ACME automatically. |
-| `502 Bad Gateway` from Caddy | `rani` container not running or not on `127.0.0.1:8088`. Run `$DC ps`, `$DC logs rani`, and confirm `RANI_HOST_PORT` matches the Caddyfile (`8088`). |
-| `curl https://.../healthz` fails right after deploy | Give the app its start period (healthcheck retries 3× every 30s). Inspect `$DC logs --tail=80 rani`; common causes are missing secrets, wrong `RANI_DATABASE_URL`, or failed migrations. |
-| `rani` exits with database auth errors | `POSTGRES_PASSWORD` in `.env.prod` differs from the password baked into the existing `pgdata` volume. Either restore the old password in `.env.prod` or, for a fresh install only, `docker compose ... down -v` (destroys data!). |
-| Postgres healthcheck never becomes healthy | `$DC logs postgres`; stale/incompatible `pgdata` volume from an older Postgres major version; low memory. |
-| Deploy job: "Missing required GitHub secrets" | Add the listed secrets under repo Settings → Secrets and variables → Actions. `VPS_PORT` is optional (default 22). |
-| Deploy job: SSH permission denied | `VPS_SSH_KEY` must be the private key whose public half is in `VPS_USER`'s `~/.ssh/authorized_keys`; `VPS_USER` needs permission to run `docker compose` (`usermod -aG docker <user>` then reconnect). |
-| Deploy job: host key verification failed | Regenerate `VPS_KNOWN_HOSTS` with `ssh-keyscan -p <port> -H <VPS_HOST>` after a rebuild, or remove the stale secret to use the scan fallback. |
-| Deploy fails at health check but containers look up | Caddy/domain/DNS issue (the health check goes through `https://rani.bnadm.com/healthz`). Verify locally: `curl -fsS -H 'Host: rani.bnadm.com' http://127.0.0.1:8088/healthz`. |
-| Member login redirects back with an OIDC error | Redirect URI in identity-desu must exactly equal `RANI_OIDC_REDIRECT_URI` (`https://rani.bnadm.com/auth/member/callback`); scopes `openid profile email`; client secret matches and the `rani` container was recreated after editing `.env.prod`. |
-| `git reset --hard origin/main` overwrites local edits | Intentional: the VPS checkout is deploy-only. Keep custom changes in the repo via PRs; `.env.prod` is untracked and survives resets. |
-| Caddy still serves Debian's default page | `/etc/caddy/Caddyfile` still has the stock `:80` block. Restore from the bootstrap logic: keep only `import /etc/caddy/sites/*.caddy` (backup at `/etc/caddy/Caddyfile.orig`), then `caddy validate` and `systemctl reload caddy`. |
-| Image build fails on Go version | The Dockerfile and CI use Go 1.23 to match `go.mod`; clear BuildKit cache (`docker builder prune`) if an old base layer is cached. |
-| Out of disk during backup/build | Prune old images (`docker image prune -f`) and rotate `~/backups/*.dump`; media lives in the `rani_data` volume and grows with uploads. |
-
-## 14. Security checklist before going public
-
-- [ ] `~/rani/.env.prod` is `chmod 600`, owned by the deploy user, not committed (`git status` clean).
-- [ ] All `change-me` placeholders replaced (except OIDC entries if member login is intentionally disabled).
-- [ ] DNS A record points to the VPS; HTTPS certificate issued; HTTP redirects to HTTPS.
-- [ ] `curl -I https://rani.bnadm.com/` shows `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, and no `Server: Caddy` header.
-- [ ] `https://rani.bnadm.com/healthz` returns 200.
-- [ ] Staff account created via `ranictl`; at least one backup + restore tested.
-- [ ] GitHub secrets configured with a dedicated deploy key (not a personal admin key).
-
+| Public HTTPS health fails | `getent hosts rani.bnadm.com`, Caddy `journalctl -u caddy`, DNS A/AAAA and `:80` redirect block |
+| `rani` fails to start | `journalctl -u rani -n 80`, `/etc/rani/rani.env` permissions/values, PostgreSQL `systemctl status postgresql` |
+| 502 from Caddy | `curl -v http://127.0.0.1:8088/healthz`, `ss -ltnp | grep 8088` |
+| Member login error | Client redirect URI/secret in identity DB vs `/etc/rani/rani.env`, `https://identity.bnadm.com/.well-known/openid-configuration` |
+| Deploy fails | GitHub Actions logs, `VPS_*` secrets, `/root/.ssh/authorized_keys` contains the deploy public key |

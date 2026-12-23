@@ -1,0 +1,28 @@
+[Unit]
+Description=Rani (TSWIR.ORG) anonymous Moroccan imageboard
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=rani
+Group=rani
+WorkingDirectory=/opt/rani
+EnvironmentFile=/etc/rani/rani.env
+ExecStart=/opt/rani/bin/rani
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/rani
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

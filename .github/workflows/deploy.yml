@@ -4,23 +4,13 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      skip_build:
-        description: "Skip building/pushing the GHCR image (deploy only)"
-        required: false
-        default: "false"
-        type: boolean
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: deploy-production
   cancel-in-progress: false
-
-env:
-  IMAGE_NAME: ghcr.io/poordoomer/rani
 
 jobs:
   check:
@@ -39,115 +29,114 @@ jobs:
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::VPS_HOST / VPS_USER / VPS_SSH_KEY secrets are not configured; image will be built but deploy is skipped. See docs/DEPLOYMENT.md."
+            echo "::warning::VPS_HOST / VPS_USER / VPS_SSH_KEY secrets are not configured; build only."
           fi
 
-  build-and-push:
-    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.skip_build }}
+  build:
+    needs: [check]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
+      - uses: actions/setup-go@v5
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push image
-        uses: docker/build-push-action@v6
+          go-version-file: go.mod
+          cache: true
+      - name: Vet and test
+        run: |
+          go vet ./...
+          go test ./...
+      - name: Build Linux binaries and release archive
+        run: |
+          set -euo pipefail
+          mkdir -p dist/bin dist/web
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/bin/rani ./cmd/rani
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/bin/ranictl ./cmd/ranictl
+          cp -r web/static web/templates dist/web/
+          tar -czf rani-release.tar.gz -C dist bin web
+      - uses: actions/upload-artifact@v4
         with:
-          context: .
-          file: ./Dockerfile
-          push: true
-          tags: |
-            ${{ env.IMAGE_NAME }}:latest
-            ${{ env.IMAGE_NAME }}:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          name: rani-release
+          path: rani-release.tar.gz
+          retention-days: 7
 
   deploy:
-    needs: [check, build-and-push]
-    # Run when deploy secrets exist and build succeeded (or was intentionally skipped).
-    if: ${{ always() && needs.check.outputs.enabled == 'true' && (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped') && (github.event_name != 'workflow_dispatch' || vars.DEPLOY_ENABLED != 'false') }}
+    needs: [check, build]
+    if: ${{ needs.check.outputs.enabled == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     environment: production
     env:
       VPS_HOST: ${{ secrets.VPS_HOST }}
       VPS_USER: ${{ secrets.VPS_USER }}
-      VPS_PORT: ${{ secrets.VPS_PORT }}
+      VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
       VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
       VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
     steps:
-      - name: Validate required secrets
-        shell: bash
-        run: |
-          missing=()
-          [ -n "$VPS_HOST" ] || missing+=("VPS_HOST")
-          [ -n "$VPS_USER" ] || missing+=("VPS_USER")
-          [ -n "$VPS_SSH_KEY" ] || missing+=("VPS_SSH_KEY")
-          if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::error::Missing required GitHub secrets: ${missing[*]}. Add them under Settings > Secrets and variables > Actions (see docs/DEPLOYMENT.md)."
-            exit 1
-          fi
-          echo "All required secrets are present."
-
+      - uses: actions/download-artifact@v4
+        with:
+          name: rani-release
       - name: Configure SSH
         shell: bash
         run: |
           set -euo pipefail
-          PORT="${VPS_PORT:-22}"
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
           if [ -n "$VPS_KNOWN_HOSTS" ]; then
             printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
           else
-            echo "VPS_KNOWN_HOSTS secret not set; scanning host key with ssh-keyscan (less strict)."
-            ssh-keyscan -p "$PORT" -H "$VPS_HOST" > ~/.ssh/known_hosts
+            ssh-keyscan -p "$VPS_PORT" -H "$VPS_HOST" > ~/.ssh/known_hosts
           fi
-          chmod 644 ~/.ssh/known_hosts
-
-      - name: Deploy over SSH
+          chmod 600 ~/.ssh/known_hosts
+      - name: Upload release
         shell: bash
         run: |
           set -euo pipefail
-          PORT="${VPS_PORT:-22}"
-          ssh -i ~/.ssh/deploy_key -p "$PORT" \
-            -o BatchMode=yes -o IdentitiesOnly=yes \
+          scp -i ~/.ssh/deploy_key -P "$VPS_PORT" -o BatchMode=yes -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE'
+            rani-release.tar.gz "$VPS_USER@$VPS_HOST:/tmp/rani-release-${GITHUB_SHA}.tar.gz"
+      - name: Install and restart service
+        shell: bash
+        run: |
           set -euo pipefail
-          cd ~/rani
-
-          echo "==> Fetching latest main"
-          git fetch origin main
-          git reset --hard origin/main
-
-          echo "==> Building and starting containers"
-          docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod up -d --build
-
-          echo "==> Waiting for https://rani.bnadm.com/healthz"
-          for i in $(seq 1 30); do
-            if curl -fsS --max-time 5 https://rani.bnadm.com/healthz >/dev/null 2>&1; then
-              echo "Health check passed."
-              docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod ps
+          ssh -i ~/.ssh/deploy_key -p "$VPS_PORT" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            "$VPS_USER@$VPS_HOST" 'bash -s' <<REMOTE
+          set -euo pipefail
+          TAR=/tmp/rani-release-${GITHUB_SHA}.tar.gz
+          rm -rf /opt/rani.new /opt/rani.prev
+          mkdir -p /opt/rani.new /var/lib/rani
+          tar -xzf "\$TAR" -C /opt/rani.new --no-same-owner
+          rm -f "\$TAR"
+          chown -R root:root /opt/rani.new
+          chmod 755 /opt/rani.new/bin/rani /opt/rani.new/bin/ranictl
+          chmod -R a+rX /opt/rani.new/web
+          chown -R rani:rani /var/lib/rani
+          chmod 700 /var/lib/rani
+          if [ -d /opt/rani ]; then mv /opt/rani /opt/rani.prev; fi
+          mv /opt/rani.new /opt/rani
+          systemctl restart rani
+          ok=0
+          for i in \$(seq 1 25); do
+            if curl -fsS -m 3 http://127.0.0.1:8088/healthz >/dev/null 2>&1; then ok=1; break; fi
+            sleep 1
+          done
+          if [ "\$ok" != "1" ]; then
+            echo "Local health check failed; recent logs:"
+            journalctl -u rani -n 60 --no-pager
+            exit 1
+          fi
+          echo "Local health check passed."
+          for i in \$(seq 1 15); do
+            if curl -fsS -m 5 https://rani.bnadm.com/healthz >/dev/null 2>&1; then
+              echo "Public HTTPS health check passed."
+              systemctl --no-pager --lines=0 status rani | head -5
               exit 0
             fi
-            sleep 3
+            sleep 2
           done
-
-          echo "Health check FAILED after 90s. Recent logs:"
-          docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod logs --tail=80 rani || true
+          echo "Public HTTPS health check failed (is DNS pointed at this server?)."
           exit 1
           REMOTE
-
       - name: Clean up SSH material
         if: always()
         shell: bash
-        run: rm -f ~/.ssh/deploy_key
+        run: rm -f ~/.ssh/deploy_key rani-release.tar.gz

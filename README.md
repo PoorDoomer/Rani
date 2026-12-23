@@ -72,79 +72,72 @@ docker run --rm -p 8080:8080 -e RANI_DRIVER=memory rani:local
 
 ## Production deployment overview
 
-The production stack runs on a single Debian 13 VPS:
+The production stack runs on a single Debian 13 VPS as a native systemd service (no Docker required):
 
 ```text
-Internet ──HTTPS──▶ Caddy (80/443, auto TLS, no access logs)
+Internet ──HTTPS──▶ Caddy (80/443, auto TLS, access log discarded)
                         │ reverse_proxy 127.0.0.1:8088
                         ▼
-            Docker Compose (deploy/compose/docker-compose.prod.yml)
-              ├─ rani      (image built from ./Dockerfile, /data volume)
-              └─ postgres  (postgres:17-alpine, internal network only, pgdata volume)
+              rani.service (systemd, user rani, /opt/rani, /var/lib/rani)
+                        │
+                        ▼
+              PostgreSQL 17 (127.0.0.1:5432, database rani)
 ```
 
-1. **DNS (Namecheap)** — add an **A record** for host `rani` pointing to your VPS public IPv4 (add `AAAA` if you use IPv6). Do this *before* starting Caddy so automatic HTTPS can issue a certificate.
-2. **Bootstrap the VPS** (Debian 13, as root):
-   ```bash
-   sudo bash scripts/vps-bootstrap.sh
-   ```
-   Installs Docker + Compose plugin, Caddy, git, curl, openssl; clones `~/rani`; generates `~/rani/.env.prod` with random secrets (`openssl rand -hex`, never committed); installs `/etc/caddy/sites/rani.caddy` and reloads Caddy.
-3. **Configure `.env.prod`** — generated secrets are already filled in. Add the identity-desu OIDC client credentials (`RANI_OIDC_CLIENT_ID`, `RANI_OIDC_CLIENT_SECRET`) once the OAuth client is registered.
-4. **First deploy**:
-   ```bash
-   cd ~/rani
-   docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod up -d --build
-   curl -fsS https://rani.bnadm.com/healthz
-   ```
-5. **Create the first staff account** (never stored in env or the repo):
-   ```bash
-   docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod exec rani \
-     /app/ranictl staff create --username <name> --role admin
-   ```
+The reference deployment is live at **https://rani.bnadm.com**. An optional containerized alternative remains in `Dockerfile` and `deploy/compose/docker-compose.prod.yml`.
 
-Full runbook (DNS, OAuth client registration, backups, logs, rollback, troubleshooting): **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**.
+1. **DNS (Namecheap)** — add/verify an **A record** (`rani` → VPS IPv4) and **AAAA record** (`rani` → VPS IPv6) under **Advanced DNS** (BasicDNS). Do this before Caddy obtains a certificate.
+2. **PostgreSQL 17** — install `postgresql`, create role/database `rani`, keep it bound to `127.0.0.1`.
+3. **Environment** — `/etc/rani/rani.env` (root-owned `0600`) contains DB URL, random secrets, and the identity-desu OIDC client credentials.
+4. **Service** — install `deploy/rani.service` to `/etc/systemd/system/`, `systemctl enable --now rani`; binaries and web assets live under `/opt/rani` (see workflow).
+5. **Caddy** — append the `rani.bnadm.com` block from `deploy/Caddyfile.rani` plus the `:80` redirect for `@rani` to the host Caddyfile without touching existing sites; `caddy validate` then `systemctl reload caddy`.
+6. **First staff account** — run `ranictl staff create --username <name> --role admin` with the environment loaded; on the reference VPS the initial admin credentials are stored root-only in `/root/rani-admin-credentials.txt` (read via SSH, then delete the file).
 
-### GitHub Actions secrets
+Full runbook (DNS, OIDC client, backups, logs, rollback, troubleshooting): **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**.
 
-Add these under **Repository → Settings → Secrets and variables → Actions**:
+### GitHub Actions
+
+- **CI** (`.github/workflows/ci.yml`): `go vet`, `go test`, PostgreSQL store integration tests, binary build, Docker build check.
+- **Build and Deploy** (`.github/workflows/deploy.yml`): on push to `main` or manual dispatch, builds static Linux amd64 binaries (`rani`, `ranictl`), packages `bin/` + `web/`, uploads over SSH, atomically swaps `/opt/rani`, restarts `rani.service`, and verifies local + public HTTPS health.
+
+Secrets under **Repository → Settings → Secrets and variables → Actions**:
 
 | Secret | Required | Description |
 | :--- | :---: | :--- |
-| `VPS_HOST` | yes | VPS hostname or public IPv4 (never committed to the repo) |
-| `VPS_USER` | yes | SSH user that owns `~/rani` and can run `docker compose` |
+| `VPS_HOST` | yes | VPS IPv4 / hostname (never committed to the repo) |
+| `VPS_USER` | yes | SSH user (deploy key authorized for `root`) |
 | `VPS_PORT` | no | SSH port, defaults to `22` |
-| `VPS_SSH_KEY` | yes | Private key (PEM/OpenSSH) for `VPS_USER`; use a dedicated deploy key |
-| `VPS_KNOWN_HOSTS` | recommended | Output of `ssh-keyscan -p 22 -H <VPS_HOST>`; if unset the workflow falls back to `ssh-keyscan` |
-
-`GITHUB_TOKEN` is provided automatically and is used to push `ghcr.io/poordoomer/rani:latest` and `:sha`. CI (`.github/workflows/ci.yml`) runs `go vet` and `go test` on pushes/PRs to `main`.
+| `VPS_SSH_KEY` | yes | Private ed25519 deploy key |
+| `VPS_KNOWN_HOSTS` | recommended | `ssh-keyscan -H <VPS_HOST>` output; workflow falls back to live scan if unset |
 
 ## identity-desu OIDC integration
 
 Member login is optional; anonymous posting never depends on it.
 
 - **Issuer:** `https://identity.bnadm.com/api/auth`
-- **Register a Rani OAuth client in identity-desu with:**
+- **Rani OAuth client** (registered in identity-desu as `Rani`):
   - Redirect URI: `https://rani.bnadm.com/auth/member/callback`
-  - Scopes: `openid profile email`
-  - Confidential client (client ID + secret)
-- **Rani environment:**
+  - Post-logout URI: `https://rani.bnadm.com/`
+  - Scopes: `openid profile email` (+ `offline_access`)
+  - Confidential client (`client_secret_basic`), authorization code + PKCE
+- **Rani environment (`/etc/rani/rani.env`, root-only):**
   ```dotenv
   RANI_OIDC_ISSUER=https://identity.bnadm.com/api/auth
-  RANI_OIDC_CLIENT_ID=...
-  RANI_OIDC_CLIENT_SECRET=...
+  RANI_OIDC_CLIENT_ID=<client_id>
+  RANI_OIDC_CLIENT_SECRET=<client_secret>
   RANI_OIDC_REDIRECT_URI=https://rani.bnadm.com/auth/member/callback
-  RANI_OIDC_SCOPES=openid profile email
+  RANI_OIDC_SCOPES="openid profile email"
   ```
-- Rani stores only the OIDC `sub` and a chosen handle/display name — no email, phone, or real name. Leave `RANI_OIDC_ISSUER` empty to disable member login entirely.
+- Rani stores only the OIDC `sub` and a chosen handle/display name — no email, phone, or real name. Leave `RANI_OIDC_ISSUER` empty to disable member login entirely. Posting always works without login as `Charmol`.
 
 ## Staff CLI
 
-Staff are managed with `ranictl` (in Docker: `/app/ranictl`). Passwords are prompted interactively and hashed; **never** put staff passwords in `.env.prod` or the repository.
+Staff are managed with `ranictl`. Passwords are hashed with Argon2id and TOTP is mandatory; **never** put staff passwords in environment files or the repository.
 
 ```bash
-# Inside the running container
-docker compose -f deploy/compose/docker-compose.prod.yml exec rani \
-  /app/ranictl staff create --username <name> --role admin
+# On the production VPS (load env safely; values with spaces are preserved)
+while IFS='=' read -r k v; do case "$k" in ''|\#*) continue;; esac; export "$k=$v"; done < <(grep -v '^#' /etc/rani/rani.env)
+RANI_STAFF_PASSWORD='<strong-password>' /opt/rani/bin/ranictl staff create --username <name> --role admin
 
 # Local development (memory mode caveat: state is not persisted)
 go run ./cmd/ranictl staff create --username <name> --role mod
