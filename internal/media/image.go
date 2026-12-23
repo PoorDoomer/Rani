@@ -4,8 +4,9 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"image/color"
 	"image/draw"
-	_ "image/gif"
+	"image/gif"
 	_ "image/jpeg"
 	_ "image/png"
 
@@ -37,6 +38,81 @@ func decodeImage(data []byte) (img image.Image, err error) {
 	}()
 	img, _, err = image.Decode(bytes.NewReader(data))
 	return img, err
+}
+
+// decodeAllGIF decodes every frame of a GIF, converting decoder panics into
+// errors.
+func decodeAllGIF(data []byte) (g *gif.GIF, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			g = nil
+			err = fmt.Errorf("gif decode panic: %v", r)
+		}
+	}()
+	g, err = gif.DecodeAll(bytes.NewReader(data))
+	return g, err
+}
+
+// encodeSanitizedGIF re-encodes frames from raw pixels into a fresh GIF,
+// preserving delays, disposal and loop count while dropping all comments,
+// application extensions and trailing payloads.
+func encodeSanitizedGIF(src *gif.GIF, width, height int) ([]byte, error) {
+	frames := make([]*image.Paletted, len(src.Image))
+	canvas := image.Rect(0, 0, width, height)
+	for i, fr := range src.Image {
+		if fr == nil {
+			return nil, fmt.Errorf("nil frame %d", i)
+		}
+		b := fr.Bounds()
+		if b.Empty() || !b.In(canvas) {
+			return nil, fmt.Errorf("frame %d out of canvas bounds", i)
+		}
+		pal := make(color.Palette, len(fr.Palette))
+		copy(pal, fr.Palette)
+		for j, c := range pal {
+			if c == nil {
+				pal[j] = color.RGBA{}
+			}
+		}
+		dst := image.NewPaletted(b, pal)
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				dst.SetColorIndex(x, y, fr.ColorIndexAt(x, y))
+			}
+		}
+		frames[i] = dst
+	}
+
+	delays := make([]int, len(frames))
+	for i := range delays {
+		if i < len(src.Delay) && src.Delay[i] > 0 {
+			delays[i] = src.Delay[i]
+		}
+	}
+	disposal := make([]byte, len(frames))
+	for i := range disposal {
+		if i < len(src.Disposal) {
+			disposal[i] = src.Disposal[i]
+		}
+	}
+
+	out := &gif.GIF{
+		Image:           frames,
+		Delay:           delays,
+		Disposal:        disposal,
+		LoopCount:       src.LoopCount,
+		BackgroundIndex: src.BackgroundIndex,
+		Config: image.Config{
+			ColorModel: frames[0].Palette,
+			Width:      width,
+			Height:     height,
+		},
+	}
+	var buf bytes.Buffer
+	if err := gif.EncodeAll(&buf, out); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 // toNRGBA copies any decoded image into a fresh non-premultiplied RGBA image,

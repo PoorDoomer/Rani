@@ -1,0 +1,65 @@
+{{define "postmedia"}}
+{{if .Media}}
+<figure class="post-media{{if .IsSpoilerImg}} is-spoiler{{end}}">
+  <div class="media-frame">
+    {{if .Media.IsVideo}}
+    <video class="post-img" controls preload="metadata" src="{{.Media.FullURL}}"></video>
+    {{else}}
+    <img class="post-img" src="{{if .IsOP}}{{.Media.FullURL}}{{else}}{{.Media.ThumbURL}}{{end}}" data-full="{{.Media.FullURL}}" alt="{{if .OriginalFilename}}{{.OriginalFilename}}{{else}}صورة{{end}}" loading="lazy" data-expandable>
+    {{end}}
+    {{if .IsSpoilerImg}}<button type="button" class="spoiler-cover" data-spoiler-reveal>صورة مخفية — وريه</button>{{end}}
+  </div>
+  <figcaption class="media-meta">
+    {{if .OriginalFilename}}<span class="file-name" dir="ltr">{{.OriginalFilename}}</span>{{end}}
+    <span class="file-info" dir="ltr">{{.Media.SizeText}} · {{.Media.Dimensions}}</span>
+    <a class="media-open" href="{{.Media.FullURL}}" target="_blank" rel="noopener">فتح</a>
+  </figcaption>
+</figure>
+{{end}}
+{{end}}
+
+{{define "reply"}}
+<article class="post reply-card{{if .Post.CanDelete}} is-mine{{end}}" id="p{{.Post.PostNo}}" data-post-no="{{.Post.PostNo}}">
+  <header class="post-head">
+    <a class="post-no" href="#p{{.Post.PostNo}}" data-quote="{{.Post.PostNo}}">No.{{.Post.PostNo}}</a>
+    <span class="post-author">{{.Post.AuthorName}}</span>
+    {{if .Post.Tripcode}}<span class="trip" dir="ltr">{{.Post.Tripcode}}</span>{{end}}
+    {{if .Post.PosterID}}<span class="pid" dir="ltr">ID:{{.Post.PosterID}}</span>{{end}}
+    {{if .Post.VerifiedHandle}}<span class="verified" dir="ltr">✓ {{.Post.VerifiedHandle}}</span>{{end}}
+    {{if .Post.CanDelete}}<span class="you-tag">نتا</span>{{end}}
+    <time class="post-time" datetime="{{.Post.CreatedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.Post.TimeAgo}}</time>
+    <span class="post-tools">
+      <button type="button" class="mini-btn" data-quote="{{.Post.PostNo}}">اقتبس</button>
+      <button type="button" class="mini-btn" data-hide-post="{{.Post.PostNo}}">خبي</button>
+    </span>
+  </header>
+  {{template "postmedia" .Post}}
+  <div class="post-body" dir="auto">{{.Post.BodyHTML}}</div>
+  {{if .Backlinks}}
+  <div class="backlinks">ردود: {{range .Backlinks}}<a class="quotelink" href="#p{{.}}" data-quote="{{.}}">&gt;&gt;{{.}}</a> {{end}}</div>
+  {{end}}
+  <footer class="post-foot">
+    {{if .Post.CanDelete}}
+    <form method="post" action="/{{.Post.BoardSlug}}/post/{{.Post.PostNo}}/delete" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button class="mini-btn danger" type="submit">حذف</button>
+    </form>
+    {{end}}
+    <details class="report">
+      <summary class="mini-btn">تبليغ</summary>
+      <form method="post" action="/{{.Post.BoardSlug}}/post/{{.Post.PostNo}}/report" class="report-form">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <select name="category" aria-label="سبب التبليغ">
+          <option value="spam">سبام</option>
+          <option value="illegal">محتوى غير قانوني</option>
+          <option value="doxxing">معلومات شخصية</option>
+          <option value="threat">تهديد / تحريض</option>
+          <option value="other">آخر</option>
+        </select>
+        <input type="text" name="reason" maxlength="300" placeholder="توضيح (اختياري)">
+        <button class="mini-btn" type="submit">إرسال</button>
+      </form>
+    </details>
+  </footer>
+</article>
+{{end}}

@@ -22,8 +22,13 @@ func verifyDelete(token string, hash []byte) bool {
 	return identity.VerifyDeleteToken(token, hash)
 }
 
+func useHandle(r *http.Request) bool {
+	v := r.FormValue("use_handle")
+	return v == "1" || v == "on" || v == "true"
+}
+
 func (s *Server) fillFormTokens(powChallenge *string, powDifficulty *int, powExpires *int64, powSig *string, captchaToken *string, captchaQuestion *string, now time.Time) {
-	ch := s.pow.Issue(now)
+	ch := s.issuePoW(now)
 	*powChallenge = ch.ID
 	*powDifficulty = ch.Difficulty
 	*powExpires = ch.ExpiresAt
@@ -31,6 +36,21 @@ func (s *Server) fillFormTokens(powChallenge *string, powDifficulty *int, powExp
 	tok, a, b := s.captcha.Issue(now)
 	*captchaToken = tok
 	*captchaQuestion = abuse.QuestionAr(a, b)
+}
+
+// fillFormFields emits placeholder tokens for cached anonymous pages (fresh
+// tokens are injected per response in writeCached), or real tokens otherwise.
+func (s *Server) fillFormFields(placeholder bool, powChallenge *string, powDifficulty *int, powExpires *int64, powSig *string, captchaToken *string, captchaQuestion *string, now time.Time) {
+	if placeholder {
+		*powChallenge = PowChallengePlaceholder
+		*powDifficulty = 0
+		*powExpires = 0
+		*powSig = PowSigPlaceholder
+		*captchaToken = CaptchaTokenPlaceholder
+		*captchaQuestion = CaptchaQuestionPlaceholder
+		return
+	}
+	s.fillFormTokens(powChallenge, powDifficulty, powExpires, powSig, captchaToken, captchaQuestion, now)
 }
 
 // verifyAntiAbuse accepts either a solved PoW or a signed No-JS CAPTCHA.

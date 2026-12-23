@@ -39,21 +39,25 @@ func seedBoards(ctx context.Context, st store.Store) {
 		return
 	}
 	seed := []domain.Board{
-		{Slug: "dahk", TitleAr: "ضحك", DescriptionAr: "أحسن الميمز و النكت المغربية"},
-		{Slug: "memes", TitleAr: "ميمز", DescriptionAr: "ميمز مغربية و عالمية"},
-		{Slug: "kouzina", TitleAr: "كوزينة", DescriptionAr: "الماكلة المغربية و الوصفات"},
-		{Slug: "safar", TitleAr: "سفر", DescriptionAr: "بلاصات زوينة في المغرب و برا"},
-		{Slug: "fann", TitleAr: "فن", DescriptionAr: "الموسيقى، الرسم، التصوير و الإبداع"},
-		{Slug: "ashab", TitleAr: "أصحاب", DescriptionAr: "نقاشات، أسئلة و صداقات"},
-		{Slug: "akhra", TitleAr: "أخرى", DescriptionAr: "كلشي اللي ما دخلش فالبوردات"},
-		{Slug: "b", TitleAr: "عشوائي", DescriptionAr: "بورد عشوائي — هدر على أي حاجة", ImageRequiredOP: false},
+		{Slug: "b", TitleAr: "عشوائي", DescriptionAr: "كلشي و أي حاجة — بلا فلتر."},
+		{Slug: "pol", TitleAr: "السياسة والمجتمع", DescriptionAr: "نقاش السياسة، الاقتصاد، و شؤون المغاربة.", EnablePosterID: true},
+		{Slug: "memes", TitleAr: "ميمز", DescriptionAr: "الميمز، النكت، و الضحك المغربي."},
+		{Slug: "tech", TitleAr: "تيك وديف", DescriptionAr: "برمجة، هواتف، ألعاب، و كلشي تقني."},
+		{Slug: "life", TitleAr: "يوميات", DescriptionAr: "الحياة اليومية، الدراسة، الخدمة، و الهجرة."},
+		{Slug: "sport", TitleAr: "كورة ورياضة", DescriptionAr: "البطولة، المنتخب، و الرياضة العالمية."},
+		{Slug: "kouzina", TitleAr: "كوزينة", DescriptionAr: "الماكلة المغربية و الوصفات."},
+		{Slug: "safar", TitleAr: "سفر", DescriptionAr: "بلاصات زوينة في المغرب و برا."},
+		{Slug: "fann", TitleAr: "فن وموسيقى", DescriptionAr: "الموسيقى، الرسم، التصوير، و الإبداع."},
+		{Slug: "dahk", TitleAr: "ضحك و طرائف", DescriptionAr: "أحسن النكت و الطرائف."},
+		{Slug: "ashab", TitleAr: "أصحاب", DescriptionAr: "نقاشات، أسئلة، و تعارف."},
+		{Slug: "akhra", TitleAr: "أخرى", DescriptionAr: "كلشي اللي ما دخلش فالبوردات."},
 	}
 	for i := range seed {
 		b := seed[i]
 		b.DefaultAnon = "Charmol"
 		b.BumpLimit = 300
 		b.MaxActiveThreads = 150
-		b.ImageRequiredOP = b.Slug != "b"
+		b.ImageRequiredOP = b.Slug != "b" && b.Slug != "pol" && b.Slug != "tech" && b.Slug != "life" && b.Slug != "sport"
 		if err := st.CreateBoard(ctx, &b); err != nil && !errors.Is(err, store.ErrAlreadyExists) {
 			log.Printf("seed board %s: %v", b.Slug, err)
 		}
@@ -88,6 +92,19 @@ func main() {
 	if cfg.Driver == "memory" {
 		seedBoards(ctx, st)
 	}
+	if cfg.Driver == "postgres" {
+		go func() {
+			ticker := time.NewTicker(time.Hour)
+			defer ticker.Stop()
+			for range ticker.C {
+				pctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				if ids, err := st.PruneExpiredThreads(pctx, time.Now().Add(-30*24*time.Hour)); err == nil && len(ids) > 0 {
+					log.Printf("maintenance: pruned %d expired threads", len(ids))
+				}
+				cancel()
+			}
+		}()
+	}
 	srv, err := web.New(ctx, cfg, st)
 	if err != nil {
 		log.Fatalf("init: %v", err)
@@ -102,7 +119,7 @@ func main() {
 		MaxHeaderBytes:    1 << 20,
 	}
 	go func() {
-		log.Printf("Rani (TSWIR.ORG) listening on %s (env=%s driver=%s)", cfg.ListenAddr, cfg.Env, cfg.Driver)
+		log.Printf("Rani (rani.bnadm.com) listening on %s (env=%s driver=%s)", cfg.ListenAddr, cfg.Env, cfg.Driver)
 		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("listen: %v", err)
 		}

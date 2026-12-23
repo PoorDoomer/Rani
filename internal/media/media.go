@@ -5,10 +5,14 @@
 // and re-encoded from raw pixels into a fresh WebP blob. Re-encoding from
 // pixels strips all EXIF/GPS/IPTC/XMP metadata and trailing polyglot payloads.
 //
-// Sanitized blobs are content-addressed by the BLAKE3 digest of the encoded
-// full WebP and stored atomically under:
+// Animated GIF inputs are re-encoded frame-by-frame into a fresh sanitized
+// animated GIF (preserving delays, disposal and loop count) while the
+// thumbnail remains a static WebP of the first frame.
 //
-//	<DataDir>/media/full/<ab>/<hash>.webp
+// Sanitized blobs are content-addressed by the BLAKE3 digest of the encoded
+// full blob and stored atomically under:
+//
+//	<DataDir>/media/full/<ab>/<hash>.webp|.gif
 //	<DataDir>/media/thumb/<ab>/<hash>.webp
 package media
 
@@ -32,16 +36,22 @@ import (
 
 // Typed ingestion errors so HTTP handlers can map them to Arabic messages.
 var (
-	ErrTooLarge        = errors.New("media: image exceeds maximum allowed size")
-	ErrUnsupportedType = errors.New("media: unsupported image type")
-	ErrTooManyPixels   = errors.New("media: image exceeds maximum allowed pixel count")
-	ErrInvalidImage    = errors.New("media: invalid or corrupt image")
-	ErrInvalidPath     = errors.New("media: invalid blob path")
+	ErrTooLarge         = errors.New("media: image exceeds maximum allowed size")
+	ErrUnsupportedType  = errors.New("media: unsupported image type")
+	ErrTooManyPixels    = errors.New("media: image exceeds maximum allowed pixel count")
+	ErrInvalidImage     = errors.New("media: invalid or corrupt image")
+	ErrInvalidPath      = errors.New("media: invalid blob path")
+	ErrTooManyFrames    = errors.New("media: animation exceeds maximum allowed frame count")
+	ErrAnimationTooLong = errors.New("media: animation exceeds maximum allowed duration")
 )
 
 const (
-	maxFilenameRunes = 120
-	webpExt          = ".webp"
+	maxFilenameRunes       = 120
+	webpExt                = ".webp"
+	gifExt                 = ".gif"
+	maxGIFFrames           = 300
+	maxGIFDurationMs       = 15_000 // 15 seconds
+	maxGIFTotalPixelsScale = 4
 )
 
 // Config controls media ingestion limits and encoding quality.
@@ -150,6 +160,10 @@ func (s *Service) Ingest(ctx context.Context, r io.Reader, filename string, decl
 		return nil, err
 	}
 
+	if isGIF(data) {
+		return s.ingestGIF(ctx, data, filename, imgCfg.Width, imgCfg.Height)
+	}
+
 	src, err := decodeImage(data)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidImage, err)
@@ -196,6 +210,87 @@ func (s *Service) Ingest(ctx context.Context, r io.Reader, filename string, decl
 			ThumbHeight: th,
 			PHash:       dHash64(fullImg),
 			DurationMs:  0,
+			RefCount:    1,
+			CreatedAt:   time.Now().UTC(),
+		},
+		FullRelPath:      fullRel,
+		ThumbRelPath:     thumbRel,
+		OriginalFilename: SanitizeFilename(filename),
+	}, nil
+}
+
+func isGIF(data []byte) bool {
+	return len(data) >= 6 && (string(data[:6]) == "GIF87a" || string(data[:6]) == "GIF89a")
+}
+
+// ingestGIF sanitizes a GIF input into a fresh animated GIF full blob and a
+// static WebP thumbnail of its first frame.
+func (s *Service) ingestGIF(ctx context.Context, data []byte, filename string, canvasW, canvasH int) (*Result, error) {
+	g, err := decodeAllGIF(data)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidImage, err)
+	}
+	if g == nil || len(g.Image) == 0 || len(g.Image) != len(g.Delay) {
+		return nil, ErrInvalidImage
+	}
+	if len(g.Image) > maxGIFFrames {
+		return nil, ErrTooManyFrames
+	}
+	if int64(canvasW)*int64(canvasH)*int64(len(g.Image)) > int64(s.cfg.MaxPixels)*maxGIFTotalPixelsScale {
+		return nil, ErrTooManyPixels
+	}
+
+	var durationMs int
+	for _, d := range g.Delay {
+		if d < 0 {
+			return nil, ErrInvalidImage
+		}
+		durationMs += d * 10
+		if durationMs > maxGIFDurationMs {
+			return nil, ErrAnimationTooLong
+		}
+	}
+
+	gifBytes, err := encodeSanitizedGIF(g, canvasW, canvasH)
+	if err != nil {
+		return nil, fmt.Errorf("%w: sanitize gif: %v", ErrInvalidImage, err)
+	}
+
+	// Thumbnail and perceptual hash still use the first frame as static WebP.
+	firstFull := prepareFull(g.Image[0], s.cfg.MaxDimension)
+	thumbImg := fitImage(firstFull, s.cfg.ThumbMax)
+	thumbBytes, err := encodeWebP(thumbImg, s.cfg.ThumbQuality)
+	if err != nil {
+		return nil, fmt.Errorf("media: encode thumbnail: %w", err)
+	}
+	tw, th := thumbImg.Bounds().Dx(), thumbImg.Bounds().Dy()
+
+	sum := blake3.Sum256(gifBytes)
+	hash := hex.EncodeToString(sum[:])
+	fullRel := FullRelPathForMime("image/gif", hash)
+	thumbRel := ThumbRelPath(hash)
+
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := s.writeBlob(fullRel, gifBytes); err != nil {
+		return nil, fmt.Errorf("media: store full blob: %w", err)
+	}
+	if err := s.writeBlob(thumbRel, thumbBytes); err != nil {
+		return nil, fmt.Errorf("media: store thumb blob: %w", err)
+	}
+
+	return &Result{
+		Media: domain.Media{
+			BLAKE3:      hash,
+			MimeType:    "image/gif",
+			SizeBytes:   len(gifBytes),
+			Width:       canvasW,
+			Height:      canvasH,
+			ThumbWidth:  tw,
+			ThumbHeight: th,
+			PHash:       dHash64(firstFull),
+			DurationMs:  durationMs,
 			RefCount:    1,
 			CreatedAt:   time.Now().UTC(),
 		},
@@ -255,17 +350,22 @@ func validRelPath(relPath string) bool {
 	if path.Clean(relPath) != relPath || strings.Contains(relPath, "..") {
 		return false
 	}
-	if !strings.HasSuffix(relPath, webpExt) || len(relPath) <= len(webpExt) {
-		return false
-	}
 	parts := strings.Split(relPath, "/")
 	if len(parts) != 3 || parts[0] != "full" && parts[0] != "thumb" {
 		return false
 	}
-	if parts[1] == "" || parts[2] == webpExt || parts[2] == "."+webpExt {
+	if parts[1] == "" {
 		return false
 	}
-	return true
+	base := parts[2]
+	validName := false
+	for _, ext := range []string{webpExt, gifExt} {
+		if strings.HasSuffix(base, ext) && len(base) > len(ext) {
+			validName = true
+			break
+		}
+	}
+	return validName
 }
 
 // AbsPath maps a relative blob path to its absolute location on disk.
@@ -273,22 +373,41 @@ func (s *Service) AbsPath(relPath string) string {
 	return filepath.Join(s.mediaDir, filepath.FromSlash(relPath))
 }
 
-// FullRelPath returns the content-addressed relative path of a full blob.
+// FullRelPath returns the content-addressed relative path of a full WebP blob.
 func FullRelPath(hash string) string {
-	return blobRelPath("full", hash)
+	return blobRelPath("full", hash, webpExt)
+}
+
+// FullRelPathForMime returns the content-addressed relative path of a full
+// blob for the given MIME type (.gif for image/gif, .webp otherwise).
+func FullRelPathForMime(mime, hash string) string {
+	return blobRelPath("full", hash, extForMime(mime))
+}
+
+// FullRelPathFor is an alias for FullRelPathForMime.
+func FullRelPathFor(mime, hash string) string {
+	return FullRelPathForMime(mime, hash)
 }
 
 // ThumbRelPath returns the content-addressed relative path of a thumb blob.
 func ThumbRelPath(hash string) string {
-	return blobRelPath("thumb", hash)
+	return blobRelPath("thumb", hash, webpExt)
 }
 
-func blobRelPath(kind, hash string) string {
+func extForMime(mime string) string {
+	base, _, _ := strings.Cut(mime, ";")
+	if strings.EqualFold(strings.TrimSpace(base), "image/gif") {
+		return gifExt
+	}
+	return webpExt
+}
+
+func blobRelPath(kind, hash, ext string) string {
 	prefix := "00"
 	if len(hash) >= 2 {
 		prefix = hash[:2]
 	}
-	return kind + "/" + prefix + "/" + hash + webpExt
+	return kind + "/" + prefix + "/" + hash + ext
 }
 
 // writeBlob writes data atomically (temp file + rename) if the blob does not

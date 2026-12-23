@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"html/template"
 	"strconv"
 	"strings"
 	"time"
@@ -53,6 +54,15 @@ func timeAgo(t time.Time) string {
 }
 
 func (s *Server) boardViews(bs []domain.Board) []BoardView {
+	// Put the flagship /b/ board first in navigation, then keep the rest stable.
+	for i := 0; i < len(bs); i++ {
+		if bs[i].Slug == "b" {
+			b := bs[i]
+			copy(bs[1:i+1], bs[0:i])
+			bs[0] = b
+			break
+		}
+	}
 	out := make([]BoardView, 0, len(bs))
 	for _, b := range bs {
 		out = append(out, BoardView{
@@ -85,10 +95,15 @@ func (s *Server) mediaView(m *domain.Media) *MediaView {
 	if m == nil || m.BLAKE3 == "" {
 		return nil
 	}
+	size := fmt.Sprintf("%d KB", (m.SizeBytes+1023)/1024)
+	if m.SizeBytes >= 1024*1024 {
+		size = fmt.Sprintf("%.1f MB", float64(m.SizeBytes)/(1024*1024))
+	}
 	return &MediaView{
 		Hash: m.BLAKE3, FullURL: "/media/f/" + m.BLAKE3, ThumbURL: "/media/t/" + m.BLAKE3,
 		Width: m.Width, Height: m.Height, ThumbWidth: m.ThumbWidth, ThumbHeight: m.ThumbHeight,
-		SizeBytes: m.SizeBytes, IsVideo: strings.HasPrefix(m.MimeType, "video/"),
+		SizeBytes: m.SizeBytes, SizeText: size, Dimensions: fmt.Sprintf("%d×%d", m.Width, m.Height),
+		IsVideo: strings.HasPrefix(m.MimeType, "video/"),
 	}
 }
 
@@ -96,7 +111,7 @@ func (s *Server) postView(p domain.Post, boardSlug string, canDelete bool) PostV
 	pv := PostView{
 		PostNo: p.PostNo, ThreadID: p.ThreadID, BoardSlug: boardSlug, IsOP: p.IsOP,
 		AuthorName: p.AuthorName, Tripcode: p.Tripcode, VerifiedHandle: p.VerifiedHandle,
-		PosterID: p.PosterID, BodyHTML: p.BodyHTML, OriginalFilename: p.OriginalFilename, Subject: "",
+		PosterID: p.PosterID, BodyHTML: template.HTML(p.BodyHTML), OriginalFilename: p.OriginalFilename, Subject: "",
 		TimeAgo: timeAgo(p.CreatedAt), CreatedAt: p.CreatedAt,
 		Media: s.mediaView(p.Media), IsSpoilerImg: p.IsSpoilerImg, IsDeleted: p.IsDeleted,
 		CanDelete: canDelete,

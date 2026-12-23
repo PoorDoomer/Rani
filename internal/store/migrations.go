@@ -172,15 +172,20 @@ CREATE INDEX IF NOT EXISTS idx_members_subject
 
 -- Seed boards (IDs are assigned 1..8 on a fresh database).
 INSERT INTO boards (slug, title_ar, description_ar, default_anon, enable_poster_id, bump_limit, max_active_threads, image_required_op, is_nsfw) VALUES
-    ('dahk',    'Ø¶Ø­Ùƒ',              '', 'Charmol', FALSE, 300, 150, TRUE,  FALSE),
-    ('memes',   'Ù…ÙŠÙ…Ø²',             '', 'Charmol', FALSE, 300, 150, TRUE,  FALSE),
-    ('kouzina', 'ÙƒÙˆØ²ÙŠÙ†Ø©',           '', 'Charmol', FALSE, 300, 150, TRUE,  FALSE),
-    ('safar',   'Ø³ÙØ±',              '', 'Charmol', FALSE, 300, 150, TRUE,  FALSE),
-    ('fann',    'ÙÙ†',               '', 'Charmol', FALSE, 300, 150, TRUE,  FALSE),
-    ('ashab',   'Ø£ØµØ­Ø§Ø¨',            '', 'Charmol', FALSE, 300, 150, TRUE,  FALSE),
-    ('akhra',   'Ø£Ø®Ø±Ù‰',             '', 'Charmol', FALSE, 300, 150, TRUE,  FALSE),
-    ('b',       'Ø¹Ø´ÙˆØ§Ø¦ÙŠ / Charmol', '', 'Charmol', FALSE, 300, 150, FALSE, FALSE)
-ON CONFLICT (slug) DO NOTHING;
+    ('b',       'عشوائي',              'كلشي و أي حاجة — بلا فلتر.', 'Charmol', FALSE, 300, 150, FALSE, FALSE),
+    ('pol',     'السياسة والمجتمع',    'نقاش السياسة، الاقتصاد، و شؤون المغاربة.', 'Charmol', TRUE, 300, 150, FALSE, FALSE),
+    ('memes',   'ميمز',                'الميمز، النكت، و الضحك المغربي.', 'Charmol', FALSE, 300, 150, TRUE, FALSE),
+    ('tech',    'تيك وديف',            'برمجة، هواتف، ألعاب، و كلشي تقني.', 'Charmol', FALSE, 300, 150, FALSE, FALSE),
+    ('life',    'يوميات',              'الحياة اليومية، الدراسة، الخدمة، و الهجرة.', 'Charmol', FALSE, 300, 150, FALSE, FALSE),
+    ('sport',   'كورة ورياضة',         'البطولة، المنتخب، و الرياضة العالمية.', 'Charmol', FALSE, 300, 150, FALSE, FALSE),
+    ('kouzina', 'كوزينة',              'الماكلة المغربية و الوصفات.', 'Charmol', FALSE, 300, 150, TRUE, FALSE),
+    ('safar',   'سفر',                 'بلاصات زوينة في المغرب و برا.', 'Charmol', FALSE, 300, 150, TRUE, FALSE),
+    ('fann',    'فن وموسيقى',          'الموسيقى، الرسم، التصوير، و الإبداع.', 'Charmol', FALSE, 300, 150, TRUE, FALSE),
+    ('dahk',    'ضحك و طرائف',         'أحسن النكت و الطرائف.', 'Charmol', FALSE, 300, 150, TRUE, FALSE),
+    ('ashab',   'أصحاب',               'نقاشات، أسئلة، و تعارف.', 'Charmol', FALSE, 300, 150, FALSE, FALSE),
+    ('akhra',   'أخرى',                'كلشي اللي ما دخلش فالبوردات.', 'Charmol', FALSE, 300, 150, TRUE, FALSE)
+ON CONFLICT (slug) DO UPDATE SET title_ar = EXCLUDED.title_ar, description_ar = EXCLUDED.description_ar,
+    enable_poster_id = EXCLUDED.enable_poster_id, image_required_op = EXCLUDED.image_required_op;
 `
 
 // Migrate applies the embedded schema idempotently.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -30,9 +31,9 @@ func (s *Server) loadBoard(ctx context.Context, slug string) (*domain.Board, err
 
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	s.serveCached(w, r, "home", "home", func(csrf string) (any, error) {
-		b := s.viewBase(s.buildBase(w, r, csrf), "TSWIR.ORG :: صور ، ضحَك ، و كلام زوين !",
-			"TSWIR.ORG — صورة بورد مغربي حر و مجهول: هدر بحرية، شارك الصور و الميمز بلا تسجيل.")
-		data := HomeData{baseData: b, WelcomeTitle: "مرحبا بك في TSWIR.ORG !",
+		b := s.viewBase(s.buildBase(w, r, csrf), "RANI :: صور ، ضحَك ، و كلام زوين !",
+			"RANI — صورة بورد مغربي حر و مجهول: هدر بحرية، شارك الصور و الميمز بلا تسجيل.")
+		data := HomeData{baseData: b, WelcomeTitle: "مرحبا بك في RANI !",
 			WelcomeSub: "كلشي هنا Charmol — هدر بحرية، شارك صورك و الميمز ديالك بلا تسجيل و بلا حساب. القوانين قليلة و الكلام حر.",
 			WelcomeCTA: "دخل و بدا النقاش دابا!"}
 		threads, err := s.store.ListLatestThreads(r.Context(), 12)
@@ -59,7 +60,8 @@ func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		bv := s.boardView(*board)
-		b := s.viewBase(s.buildBase(w, r, csrf), board.TitleAr+" - TSWIR.ORG", "بورد "+board.TitleAr+" على TSWIR.ORG")
+		b := s.viewBase(s.buildBase(w, r, csrf), board.TitleAr+" — RANI", "بورد "+board.TitleAr+" على RANI")
+		b.ActiveBoard = slug
 		const perPage = 10
 		threads, total, err := s.store.ListThreadsPage(r.Context(), board.ID, page, perPage)
 		if err != nil {
@@ -80,7 +82,7 @@ func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
 			t.BoardSlug, t.BoardTitle = board.Slug, board.TitleAr
 			data.Threads = append(data.Threads, s.threadView(t))
 		}
-		s.fillFormTokens(&data.PowChallenge, &data.PowDifficulty, &data.PowExpires, &data.PowSig, &data.CaptchaToken, &data.CaptchaQuestion, time.Now())
+		s.fillFormFields(csrf == CSRFPlaceholder, &data.PowChallenge, &data.PowDifficulty, &data.PowExpires, &data.PowSig, &data.CaptchaToken, &data.CaptchaQuestion, time.Now())
 		return data, nil
 	})
 }
@@ -96,13 +98,14 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		b := s.viewBase(s.buildBase(w, r, csrf), "الكتالوج - "+board.TitleAr+" - TSWIR.ORG", "كتالوج مواضيع "+board.TitleAr)
+		b := s.viewBase(s.buildBase(w, r, csrf), "الكتالوج — "+board.TitleAr+" — RANI", "كتالوج مواضيع "+board.TitleAr)
+		b.ActiveBoard = slug
 		data := BoardData{baseData: b, Board: s.boardView(*board), Catalog: true, PostAction: "/" + slug + "/threads", Page: 1, TotalPages: 1}
 		for _, t := range threads {
 			t.BoardSlug, t.BoardTitle = board.Slug, board.TitleAr
 			data.Threads = append(data.Threads, s.threadView(t))
 		}
-		s.fillFormTokens(&data.PowChallenge, &data.PowDifficulty, &data.PowExpires, &data.PowSig, &data.CaptchaToken, &data.CaptchaQuestion, time.Now())
+		s.fillFormFields(csrf == CSRFPlaceholder, &data.PowChallenge, &data.PowDifficulty, &data.PowExpires, &data.PowSig, &data.CaptchaToken, &data.CaptchaQuestion, time.Now())
 		return data, nil
 	})
 }
@@ -130,9 +133,22 @@ func (s *Server) handleThread(w http.ResponseWriter, r *http.Request) {
 		if title == "" {
 			title = "موضوع رقم " + strconv.FormatInt(id, 10)
 		}
-		b := s.viewBase(s.buildBase(w, r, csrf), title+" - "+board.TitleAr+" - TSWIR.ORG", "موضوع في "+board.TitleAr)
+		b := s.viewBase(s.buildBase(w, r, csrf), title+" — "+board.TitleAr+" — RANI", "موضوع في "+board.TitleAr)
+		b.ActiveBoard = slug
+		b.Narrow = true
 		data := ThreadData{baseData: b, Board: s.boardView(*board), Thread: s.threadView(*thread),
 			Backlinks: buildBacklinks(posts), PostAction: fmt.Sprintf("/%s/thread/%d/reply", slug, id)}
+		if data.Thread.OP.Media != nil {
+			data.Meta.OGImage = s.baseURL() + data.Thread.OP.Media.FullURL
+		}
+		data.Meta.OGType = "article"
+		if desc := markup.Plain(string(data.Thread.OP.BodyHTML)); desc != "" {
+			r := []rune(desc)
+			if len(r) > 160 {
+				desc = string(r[:160]) + "…"
+			}
+			data.Meta.Description = desc
+		}
 		for i := range posts {
 			p := posts[i]
 			deleteToken := s.cookie(r, "rani_del_"+strconv.FormatInt(p.PostNo, 10))
@@ -143,14 +159,15 @@ func (s *Server) handleThread(w http.ResponseWriter, r *http.Request) {
 			}
 			data.Posts = append(data.Posts, s.postView(p, slug, can))
 		}
-		s.fillFormTokens(&data.PowChallenge, &data.PowDifficulty, &data.PowExpires, &data.PowSig, &data.CaptchaToken, &data.CaptchaQuestion, time.Now())
+		data.RepliesHTML = s.renderReplies(posts, slug, data.Backlinks, csrf, r)
+		s.fillFormFields(csrf == CSRFPlaceholder, &data.PowChallenge, &data.PowDifficulty, &data.PowExpires, &data.PowSig, &data.CaptchaToken, &data.CaptchaQuestion, time.Now())
 		return data, nil
 	})
 }
 
 func (s *Server) handleRules(w http.ResponseWriter, r *http.Request) {
 	s.serveCached(w, r, "rules", "rules", func(csrf string) (any, error) {
-		b := s.viewBase(s.buildBase(w, r, csrf), "القوانين - TSWIR.ORG", "قوانين TSWIR.ORG: حرية التعبير أولا، مع خطوط حمراء واضحة.")
+		b := s.viewBase(s.buildBase(w, r, csrf), "القوانين - RANI", "قوانين RANI: حرية التعبير أولا، مع خطوط حمراء واضحة.")
 		return RulesData{baseData: b}, nil
 	})
 }
@@ -160,7 +177,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	boardSlug := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("board")))
 	// Search results are always rendered fresh (query strings vary widely).
 	csrf := s.csrfFor(w, r)
-	b := s.viewBase(s.buildBase(w, r, csrf), "قلّب - TSWIR.ORG", "قلّب في مواضيع TSWIR.ORG")
+	b := s.viewBase(s.buildBase(w, r, csrf), "قلّب - RANI", "قلّب في مواضيع RANI")
 	data := SearchData{baseData: b, Query: q, BoardSlug: boardSlug}
 	if q != "" {
 		limit := 30
@@ -178,7 +195,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 				seen[key] = true
 				data.Results = append(data.Results, SearchResultView{
 					BoardSlug: res.BoardSlug, BoardTitle: res.BoardTitle, ThreadID: res.ThreadID,
-					PostNo: res.PostNo, Author: res.Author, BodyHTML: res.BodyHTML, TimeAgo: timeAgo(res.CreatedAt),
+					PostNo: res.PostNo, Author: res.Author, BodyHTML: template.HTML(res.BodyHTML), TimeAgo: timeAgo(res.CreatedAt),
 				})
 			}
 		}
@@ -188,7 +205,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleModlog(w http.ResponseWriter, r *http.Request) {
 	s.serveCached(w, r, "modlog", "modlog", func(csrf string) (any, error) {
-		b := s.viewBase(s.buildBase(w, r, csrf), "سجل الإشراف - TSWIR.ORG", "سجل الإشراف العمومي و الشفاف")
+		b := s.viewBase(s.buildBase(w, r, csrf), "سجل الإشراف - RANI", "سجل الإشراف العمومي و الشفاف")
 		entries, err := s.store.ListModLog(r.Context(), 200)
 		if err != nil {
 			return nil, err

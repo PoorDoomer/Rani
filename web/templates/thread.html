@@ -1,154 +1,135 @@
-{{define "postmedia"}}
-{{if .Media}}
-<div class="media-box{{if .IsSpoilerImg}} spoiler-img{{end}}">
-  <div class="media-head">
-    <button type="button" class="expand-btn" aria-label="كبّر الصورة">🔍 كبّر</button>
-    {{if .IsSpoilerImg}}<button type="button" class="spoiler-btn" aria-label="ورّي الصورة">👁 وريه</button>{{end}}
-    {{if .Media.IsVideo}}<span class="media-kind">🎬 ڤيديو</span>{{end}}
-  </div>
-  <div class="media-thumb">
-    <img src="{{.Media.ThumbURL}}" alt="{{if .OriginalFilename}}{{.OriginalFilename}}{{else}}صورة{{end}}" loading="lazy">
-  </div>
-  <div class="media-full">
-    {{if .Media.IsVideo}}
-    <video controls preload="metadata" src="{{.Media.FullURL}}"></video>
-    {{else}}
-    <img src="{{.Media.FullURL}}" alt="{{if .OriginalFilename}}{{.OriginalFilename}}{{else}}صورة{{end}}" loading="lazy">
-    {{end}}
-    <a class="full-link" href="{{.Media.FullURL}}" target="_blank" rel="noopener">فتح الصورة الأصلية</a>
-  </div>
-</div>
-{{end}}
-{{end}}
-
 {{define "content"}}
-<div class="thread-head">
-  <div class="crumbs">
-    <a href="/">الرئيسية</a> &raquo;
-    <a href="/{{.Board.Slug}}/">{{.Board.TitleAr}}</a> &raquo;
-    <span>موضوع No.{{.Thread.ID}}</span>
+<section class="thread-head">
+  <div class="crumbs" dir="ltr">
+    <a href="/">RANI</a><span>/</span><a href="/{{.Board.Slug}}/">/{{.Board.Slug}}/</a><span>/</span><span>#{{.Thread.ID}}</span>
   </div>
-  <h1 class="thread-title">
-    {{if .Thread.Subject}}{{.Thread.Subject}}{{else}}بلا عنوان{{end}}
-    {{if .Thread.IsSticky}}<span class="tag sticky">📌 مثبت</span>{{end}}
-    {{if .Thread.IsLocked}}<span class="tag locked">🔒 مسدود</span>{{end}}
-  </h1>
-  <div class="thread-tools">
-    <a class="quick-reply" href="#reply-form" data-scroll-reply>💬 ردّ</a>
-    <a class="view-toggle" href="/{{.Board.Slug}}/catalog">الكتالوج</a>
+  <div class="thread-head-row">
+    <h1 class="thread-title">{{if .Thread.Subject}}{{.Thread.Subject}}{{else}}بلا عنوان{{end}}</h1>
+    <div class="thread-tools">
+      <span class="live-dot" data-live-indicator><i></i> مباشر</span>
+      <a class="btn btn-ghost btn-small" href="/{{.Board.Slug}}/catalog">الكتالوج</a>
+      <a class="btn btn-ghost btn-small" href="/{{.Board.Slug}}/">البورد</a>
+    </div>
   </div>
-</div>
+  <div class="thread-submeta mono" dir="ltr">
+    <span>{{.Thread.ReplyCount}} replies</span><span>{{.Thread.ImageCount}} images</span><span>{{.Thread.ViewCount}} views</span>
+    {{if .Thread.IsSticky}}<span class="tag tag-pin">مثبت</span>{{end}}
+    {{if .Thread.IsLocked}}<span class="tag">مسدود</span>{{end}}
+  </div>
+</section>
 
-<div id="thread" data-sse-url="/api/v1/live/{{.Board.Slug}}/thread/{{.Thread.ID}}" data-reply-count="{{.Thread.ReplyCount}}">
+<div id="thread" data-sse-url="/api/v1/live/{{.Board.Slug}}/thread/{{.Thread.ID}}" data-posts-url="/api/v1/boards/{{.Board.Slug}}/threads/{{.Thread.ID}}/posts" data-thread-id="{{.Thread.ID}}" data-reply-count="{{.Thread.ReplyCount}}">
 
   {{with .Thread.OP}}
-  <article class="post op-post" id="p{{.PostNo}}">
-    <div class="post-head">
-      <span class="post-no"><a class="quotelink" href="#p{{.PostNo}}" data-quote="{{.PostNo}}">No.{{.PostNo}}</a></span>
+  <article class="post op-card{{if .CanDelete}} is-mine{{end}}" id="p{{.PostNo}}" data-post-no="{{.PostNo}}">
+    <header class="post-head">
+      <span class="post-no" dir="ltr">No.{{.PostNo}}</span>
       <span class="post-author">{{.AuthorName}}</span>
-      {{if .Tripcode}}<span class="trip">{{.Tripcode}}</span>{{end}}
-      {{if .PosterID}}<span class="pid">ID: {{.PosterID}}</span>{{end}}
-      {{if .VerifiedHandle}}<span class="verified">✔ {{.VerifiedHandle}}</span>{{end}}
-      <span class="post-time">{{.TimeAgo}}</span>
-    </div>
-    <h2 class="op-subject">{{if .Subject}}{{.Subject}}{{else}}بلا عنوان{{end}}</h2>
+      {{if .Tripcode}}<span class="trip" dir="ltr">{{.Tripcode}}</span>{{end}}
+      {{if .PosterID}}<span class="pid" dir="ltr">ID:{{.PosterID}}</span>{{end}}
+      {{if .VerifiedHandle}}<span class="verified" dir="ltr">✓ {{.VerifiedHandle}}</span>{{end}}
+      {{if .CanDelete}}<span class="you-tag">نتا</span>{{end}}
+      <time class="post-time" datetime="{{.CreatedAt.UTC.Format "2006-01-02T15:04:05Z"}}" title="{{.CreatedAt.Format "2006-01-02 15:04"}}">{{.TimeAgo}}</time>
+      <span class="post-tools">
+        <button type="button" class="mini-btn" data-quote="{{.PostNo}}">اقتبس</button>
+        <button type="button" class="mini-btn" data-hide-post="{{.PostNo}}">خبي</button>
+      </span>
+    </header>
+    {{if .Subject}}<h2 class="op-subject" dir="auto">{{.Subject}}</h2>{{end}}
     {{template "postmedia" .}}
-    <div class="post-body">{{.BodyHTML}}</div>
-    <div class="post-foot">
+    <div class="post-body op-body" dir="auto">{{.BodyHTML}}</div>
+    <footer class="post-foot">
       {{if .CanDelete}}
-      <form class="delete-form" method="post" action="/{{.BoardSlug}}/post/{{.PostNo}}/delete">
+      <form method="post" action="/{{.BoardSlug}}/post/{{.PostNo}}/delete" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-        <button type="submit" class="delete-btn">حذف</button>
+        <button type="submit" class="mini-btn danger">حذف الموضوع</button>
       </form>
       {{end}}
-    </div>
+      <details class="report">
+        <summary class="mini-btn">تبليغ</summary>
+        <form method="post" action="/{{.BoardSlug}}/post/{{.PostNo}}/report" class="report-form">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <select name="category" aria-label="سبب التبليغ">
+            <option value="spam">سبام</option>
+            <option value="illegal">محتوى غير قانوني</option>
+            <option value="doxxing">معلومات شخصية</option>
+            <option value="threat">تهديد / تحريض</option>
+            <option value="other">آخر</option>
+          </select>
+          <input type="text" name="reason" maxlength="300" placeholder="توضيح (اختياري)">
+          <button class="mini-btn" type="submit">إرسال</button>
+        </form>
+      </details>
+      <a class="mini-btn" href="#reply-form">رد</a>
+    </footer>
   </article>
   {{end}}
 
-  <div class="replies">
-    {{range .Posts}}
-    {{if not .IsOP}}
-    <article class="post reply-post" id="p{{.PostNo}}">
-      <div class="post-head">
-        <input type="checkbox" class="quote-check" name="quote" value="{{.PostNo}}" aria-label="اختار الرد {{.PostNo}} للاقتباس">
-        <span class="post-no"><a class="quotelink" href="#p{{.PostNo}}" data-quote="{{.PostNo}}">No.{{.PostNo}}</a></span>
-        <a class="quote-btn" href="#reply-form" data-quote="{{.PostNo}}">&gt;&gt;{{.PostNo}}</a>
-        <span class="post-author">{{.AuthorName}}</span>
-        {{if .Tripcode}}<span class="trip">{{.Tripcode}}</span>{{end}}
-        {{if .PosterID}}<span class="pid">ID: {{.PosterID}}</span>{{end}}
-        {{if .VerifiedHandle}}<span class="verified">✔ {{.VerifiedHandle}}</span>{{end}}
-        <span class="post-time">{{.TimeAgo}}</span>
-      </div>
-      {{if .Subject}}<div class="reply-subject">{{.Subject}}</div>{{end}}
-      {{template "postmedia" .}}
-      <div class="post-body">{{.BodyHTML}}</div>
-      {{with index $.Backlinks .PostNo}}
-      <div class="backlinks">ردود:
-        {{range .}}<a class="quotelink" href="#p{{.}}">&gt;&gt;{{.}}</a> {{end}}
-      </div>
-      {{end}}
-      <div class="post-foot">
-        {{if .CanDelete}}
-        <form class="delete-form" method="post" action="/{{.BoardSlug}}/post/{{.PostNo}}/delete">
-          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-          <button type="submit" class="delete-btn">حذف</button>
-        </form>
-        {{end}}
-      </div>
-    </article>
-    {{end}}
-    {{end}}
+  <div class="replies" data-replies>
+    {{.RepliesHTML}}
   </div>
+  <div class="new-replies-bar" data-new-replies hidden></div>
 
   {{if .Thread.IsLocked}}
-  <div class="lock-notice" id="reply-form">🔒 هاد الموضوع مسدود. ما يمكنش تزيد ردود جديدة، ولكن تقدر تقرا كلشي.</div>
+  <div class="lock-notice" id="reply-form">هاد الموضوع مسدود. القراءة مفتوحة، الردود مسدودة.</div>
   {{else}}
-  <section class="reply-box" id="reply-form">
-    <div class="sec-h">
-      <span>✍️ أضف رد</span>
-      <span class="more">&raquo;&raquo;</span>
+  <section class="reply-section" id="reply-form">
+    <div class="composer-head">
+      <h2 class="composer-title">أضف رد</h2>
+      <button type="button" class="mini-btn" data-quote-all>اقتبس الكل</button>
     </div>
-    <form class="post-form reply-form" method="post" action="{{.PostAction}}" enctype="multipart/form-data">
+    {{if .ReplyError}}<div class="form-error" role="alert">{{.ReplyError}}</div>{{end}}
+    <form class="composer-form reply-form" method="post" action="{{.PostAction}}" enctype="multipart/form-data" data-composer>
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-      {{if .ReplyError}}<div class="form-error reply-error">{{.ReplyError}}</div>{{end}}
-
-      <div class="field">
-        <label for="rf-name">الإسم (اختياري)</label>
-        <input id="rf-name" type="text" name="name" value="{{.FormName}}" placeholder="Charmol" maxlength="48" autocomplete="off">
-      </div>
-
-      <div class="field">
-        <label for="rf-comment">التعليق</label>
-        <textarea id="rf-comment" name="comment" rows="6" maxlength="8000">{{.FormBody}}</textarea>
-      </div>
-
-      <div class="field">
-        <label for="rf-file">الصورة (اختياري)</label>
-        <input id="rf-file" type="file" name="file" accept="image/jpeg,image/png,image/webp,image/gif">
-      </div>
-
-      <div class="field field-check">
-        <label class="check-label"><input type="checkbox" name="spoiler" value="1"> صورة مخفية (spoiler)</label>
-        <label class="check-label"><input type="checkbox" name="sage" value="1"> رفع بلا bump (sage)</label>
-      </div>
-
-      <div class="field">
-        <label for="rf-captcha">{{.CaptchaQuestion}}</label>
-        <input id="rf-captcha" type="text" name="captcha_answer" maxlength="16" autocomplete="off">
-      </div>
-
       <input type="hidden" name="pow_challenge" value="{{.PowChallenge}}">
       <input type="hidden" name="pow_difficulty" value="{{.PowDifficulty}}">
       <input type="hidden" name="pow_expires" value="{{.PowExpires}}">
       <input type="hidden" name="pow_sig" value="{{.PowSig}}">
       <input type="hidden" name="pow_nonce" value="">
       <input type="hidden" name="captcha_token" value="{{.CaptchaToken}}">
+      <input class="hp-field" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
 
-      <div class="form-actions">
-        <button type="submit" class="submit-btn">أرسل الرد</button>
+      <div class="field-row">
+        <label class="field"><span>الإسم <small>اختياري</small></span>
+          <input type="text" name="name" value="{{.FormName}}" placeholder="Charmol" maxlength="48" autocomplete="off" dir="auto">
+        </label>
+      </div>
+      <div class="composer-body">
+        <label class="field field-comment"><span>الرد</span>
+          <textarea name="comment" rows="5" maxlength="8000" placeholder="كتب الرد ديالك هنا…" dir="auto">{{.FormBody}}</textarea>
+        </label>
+        <div class="composer-side">
+          <label class="dropzone" data-dropzone>
+            <input type="file" name="file" accept="image/jpeg,image/png,image/webp,image/gif" data-file-input>
+            <span class="dropzone-icon" aria-hidden="true">+</span>
+            <span class="dropzone-text">زيد صورة <small>اختيارية</small></span>
+            <span class="dropzone-hint">اسحب، ولا paste بـ Ctrl+V</span>
+            <span class="drop-preview" data-drop-preview hidden></span>
+          </label>
+          <div class="check-row">
+            <label class="check"><input type="checkbox" name="spoiler" value="1"> صورة مخفية</label>
+            <label class="check"><input type="checkbox" name="sage" value="1"> sage — بلا bump</label>
+            {{if .Member}}<label class="check"><input type="checkbox" name="use_handle" value="1"> نشر باسمي <span dir="ltr">@{{.Member.Handle}}</span></label>{{end}}
+          </div>
+        </div>
+      </div>
+
+      <div class="captcha-block">
+        <label class="field"><span>تحقق بسيط <small>إلا ما خدمش JavaScript</small></span>
+          <span class="captcha-row"><span class="captcha-q">{{.CaptchaQuestion}}</span><input type="text" name="captcha_answer" maxlength="16" inputmode="numeric" autocomplete="off"></span>
+        </label>
+      </div>
+
+      <div class="composer-foot">
+        <span class="pow-note" data-pow-note aria-live="polite"></span>
+        <button type="submit" class="btn btn-primary">أرسل الرد <span aria-hidden="true">←</span></button>
       </div>
     </form>
   </section>
   {{end}}
+</div>
+
+<div class="mobile-reply-bar">
+  <a class="btn btn-primary" href="#reply-form">اكتب رد</a>
 </div>
 {{end}}

@@ -1,60 +1,91 @@
 {{define "content"}}
-<div class="welcome">
-  <div class="txt">
-    <div class="title">{{if .WelcomeTitle}}{{.WelcomeTitle}}{{else}}مرحبا بك في TSWIR.ORG !{{end}}</div>
-    <div class="sub">{{if .WelcomeSub}}{{.WelcomeSub}}{{else}}كلشي هنا Charmol — هدر بحرية و شارك صورك بلا تسجيل.{{end}}</div>
-    <div class="cta"><a href="/b/">{{if .WelcomeCTA}}{{.WelcomeCTA}}{{else}}دخل و بدا النقاش دابا!{{end}}</a></div>
+<section class="hero">
+  <div class="hero-copy">
+    <div class="kicker">منصة مغربية <span class="dot">·</span> مجهولة <span class="dot">·</span> حرة</div>
+    <h1>هدر بحرية.<br>بلا حساب.</h1>
+    <p class="hero-lead">RANI هي صورة بورد مغربية مبنية على المجهولية و حرية التعبير. ما كاينش تسجيل، ما كاينش تتبع، و ما كاينش خوارزميات كتقرر شنو تشوف. كل واحد كيصيفط بحال <b>Charmol</b> — إلا بغيتي تزيد سميّة ولا تريبكود، راه اختياري.</p>
+    <div class="hero-cta">
+      <a class="btn btn-primary" href="/b/">دخل لـ <span dir="ltr">/b/</span> <span aria-hidden="true">←</span></a>
+      <a class="btn btn-ghost" href="#boards">تصفح البوردات</a>
+    </div>
+    <dl class="hero-stats">
+      <div><dt>مواضيع</dt><dd>{{.Stats.TotalThreads}}</dd></div>
+      <div><dt>مشاركات</dt><dd>{{.Stats.TotalPosts}}</dd></div>
+      <div><dt>صور</dt><dd>{{.Stats.ImagesTotal}}</dd></div>
+      <div><dt>دابا متصلين</dt><dd data-online>{{.Stats.OnlineNow}}</dd></div>
+    </dl>
   </div>
-  <div class="wave" aria-hidden="true">
-    <span class="h">✌️</span>
-    <span class="e l"></span><span class="e r"></span>
-    <span class="m"></span>
-  </div>
-</div>
+  <aside class="manifesto" aria-label="المبادئ">
+    <div class="manifesto-head"><span class="mono">MANIFESTO</span><span class="mono">01—04</span></div>
+    <ol class="manifesto-list">
+      <li><span class="num">01</span><div><b>مجهولية افتراضية</b><p>ما كاينش حساب باش تصيفط. IP ما كيتخزنش. الصور كيتحيدو منها الميتاداتا كاملة.</p></div></li>
+      <li><span class="num">02</span><div><b>حرية تعبير</b><p>هدر، نقد، سخرية، و نقاش بلا رقيب على الرأي. الخطوط الحمرا واضحين و قليلين.</p></div></li>
+      <li><span class="num">03</span><div><b>بلا خوارزمية</b><p>الترتيب هو الوقت و الردود. حتى شي شركة ما كتقرر شنو يستاهل يتشاف.</p></div></li>
+      <li><span class="num">04</span><div><b>شفافية</b><p>كل قرار إشراف كيتسجل فـ<a href="/modlog">سجل الإشراف العمومي</a> بسبب و توقيع مجهول.</p></div></li>
+    </ol>
+  </aside>
+</section>
 
-<section id="latest">
-  <div class="sec-h">
-    <span>أحدث المشاركات</span>
-    <span class="more">&raquo;&raquo;</span>
+<section class="section" id="boards">
+  <div class="section-head">
+    <h2><span class="idx mono">01</span> البوردات</h2>
+    <span class="section-note mono">{{len .Boards}} BOARDS</span>
   </div>
-  <div class="posts">
-    {{range .Threads}}
-    <article class="post">
-      <div class="thumb">
-        {{if .OP.Media}}
-        <a href="/{{.BoardSlug}}/thread/{{.ID}}"><img src="{{.OP.Media.ThumbURL}}" alt="{{if .Subject}}{{.Subject}}{{else}}صورة بلا عنوان{{end}}" loading="lazy"></a>
-        {{else}}
-        <div class="thumb-placeholder" aria-hidden="true">🖼️</div>
-        {{end}}
+  <div class="board-grid">
+    {{range .Boards}}
+    <a class="board-card" href="/{{.Slug}}/">
+      <div class="board-card-top">
+        <span class="board-slug" dir="ltr">/{{.Slug}}/</span>
+        <span class="board-count mono" dir="ltr">{{.ActiveThreadCount}} <small>مواضيع</small></span>
       </div>
-      <div class="info">
-        <div class="ptitle">
-          <a href="/{{.BoardSlug}}/thread/{{.ID}}">{{if .Subject}}{{.Subject}}{{else}}بلا عنوان{{end}}</a>
-          <span class="cam">📷</span>
-        </div>
-        <div class="meta">
-          <div class="cat"><span class="k">التصنيف:</span> <a href="/{{.BoardSlug}}/">{{.BoardTitle}}</a></div>
-          <div><span class="k">من طرف:</span> <a href="/{{.BoardSlug}}/thread/{{.ID}}">{{.OP.AuthorName}}</a></div>
-          <div><span class="k">آخر تحديث:</span> {{.OP.TimeAgo}}</div>
-          <div><span class="k">مشاهدات:</span> {{.ViewCount}} | <span class="k">تعليقات:</span> {{.ReplyCount}}</div>
-        </div>
-      </div>
-      <div class="comments">
-        <div class="ch">آخر التعليقات:</div>
-        {{range .LastReplies}}
-        <div class="c"><b class="u">{{.AuthorName}}:</b> {{.BodyHTML}}</div>
-        {{else}}
-        <div class="c">ما كاينش تعليقات بعد — كون أول واحد يرد!</div>
-        {{end}}
-        <div class="reply"><a href="/{{.BoardSlug}}/thread/{{.ID}}">[ علّق هنا ]</a></div>
-      </div>
-    </article>
-    {{else}}
-    <div class="empty">ما كاينش مشاركات دابا. <a href="/b/">بدا موضوع جديد</a>.</div>
+      <h3 class="board-title">{{.TitleAr}}</h3>
+      <p class="board-desc">{{.DescriptionAr}}</p>
+      <span class="board-go" aria-hidden="true">←</span>
+    </a>
     {{end}}
   </div>
-  <div class="posts-foot">
-    <a href="/b/">&laquo; شوف المزيد من المشاركات</a>
+</section>
+
+<section class="section" id="latest">
+  <div class="section-head">
+    <h2><span class="idx mono">02</span> آخر الحركة</h2>
+    <div class="tabs" role="tablist" aria-label="ترتيب المواضيع">
+      <button type="button" class="tab is-active" data-feed-sort="bump" role="tab">آخر تحديث</button>
+      <button type="button" class="tab" data-feed-sort="replies" role="tab">الأكثر ردود</button>
+      <button type="button" class="tab" data-feed-sort="new" role="tab">الجدد</button>
+    </div>
+  </div>
+
+  <div class="feed" data-feed>
+    {{range .Threads}}
+    <article class="feed-item" data-replies="{{.ReplyCount}}" data-bumped="{{.BumpedAt.Unix}}" data-created="{{.CreatedAt.Unix}}">
+      <a class="feed-thumb" href="/{{.BoardSlug}}/thread/{{.ID}}" aria-hidden="true" tabindex="-1">
+        {{if .OP.Media}}<img src="{{.OP.Media.ThumbURL}}" alt="" loading="lazy">{{else}}<span class="thumb-blank">/{{.BoardSlug}}/</span>{{end}}
+      </a>
+      <div class="feed-main">
+        <div class="feed-tags">
+          <a class="tag-board" href="/{{.BoardSlug}}/" dir="ltr">/{{.BoardSlug}}/</a>
+          {{if .IsSticky}}<span class="tag tag-pin">مثبت</span>{{end}}
+          {{if .IsLocked}}<span class="tag">مسدود</span>{{end}}
+        </div>
+        <h3 class="feed-title"><a href="/{{.BoardSlug}}/thread/{{.ID}}">{{if .Subject}}{{.Subject}}{{else}}بلا عنوان{{end}}</a></h3>
+        {{if .OP.BodyHTML}}<div class="feed-excerpt" dir="auto">{{.OP.BodyHTML}}</div>{{end}}
+        <div class="feed-meta">
+          <span class="post-author">{{.OP.AuthorName}}</span>
+          {{if .OP.Tripcode}}<span class="trip" dir="ltr">{{.OP.Tripcode}}</span>{{end}}
+          <time datetime="{{.BumpedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.OP.TimeAgo}}</time>
+          <span class="meta-sep">/</span>
+          <span class="mono" dir="ltr">{{.ReplyCount}} ردود · {{.ImageCount}} صور</span>
+        </div>
+      </div>
+      <a class="feed-open" href="/{{.BoardSlug}}/thread/{{.ID}}">حل الموضوع <span aria-hidden="true">←</span></a>
+    </article>
+    {{else}}
+    <div class="empty">
+      <p class="empty-title">مازال ما كاين حتى موضوع.</p>
+      <p>كون نتا أول واحد يبدا النقاش فـ <a href="/b/">/b/</a>.</p>
+    </div>
+    {{end}}
   </div>
 </section>
 {{end}}

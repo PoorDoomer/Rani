@@ -34,7 +34,7 @@ func (s *Server) serveMedia(w http.ResponseWriter, r *http.Request, hash string,
 		http.NotFound(w, r)
 		return
 	}
-	rel := media.FullRelPath(hash)
+	rel := media.FullRelPathForMime(m.MimeType, hash)
 	if thumb {
 		rel = media.ThumbRelPath(hash)
 	}
@@ -123,7 +123,7 @@ var _ = live.Event{}
 
 func (s *Server) handleAPIChallenge(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
-	ch := s.pow.Issue(now)
+	ch := s.issuePoW(now)
 	tok, a, b := s.captcha.Issue(now)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")

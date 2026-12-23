@@ -14,6 +14,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /search", s.handleSearch)
 	mux.HandleFunc("GET /modlog", s.handleModlog)
 	mux.HandleFunc("GET /healthz", s.handleHealthz)
+	mux.HandleFunc("GET /robots.txt", s.handleRobots)
+	mux.HandleFunc("GET /sitemap.xml", s.handleSitemap)
 	mux.HandleFunc("GET /{slug}/", s.handleBoard)
 	mux.HandleFunc("GET /{slug}/catalog", s.handleCatalog)
 	mux.HandleFunc("GET /{slug}/thread/{id}", s.handleThread)
@@ -26,6 +28,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /media/t/{hash}", s.handleMediaThumb)
 
 	mux.HandleFunc("GET /api/v1/live/{slug}/thread/{id}", s.handleLiveThread)
+	mux.HandleFunc("GET /api/v1/boards/{slug}/threads/{id}/posts", s.handleThreadPosts)
 	mux.HandleFunc("GET /api/v1/challenge", s.handleAPIChallenge)
 	mux.HandleFunc("POST /api/v1/passes/issue", s.handleAPIPassIssue)
 

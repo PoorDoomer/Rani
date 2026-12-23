@@ -1,195 +1,74 @@
 {{define "content"}}
-<style>
-  .sq-wrap { direction: rtl; }
-  .sq-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; background: #eef5ff; border: 1px solid #9db8d6; border-radius: 5px; padding: 9px 12px; margin-bottom: 12px; }
-  .sq-who { font-weight: bold; color: #1158c8; }
-  .sq-role { display: inline-block; background: #1158c8; color: #fff; border-radius: 10px; padding: 1px 9px; font-size: 11.5px; margin-right: 5px; direction: ltr; }
-  .sq-links a { color: #1158c8; font-weight: bold; margin-left: 10px; text-decoration: none; }
-  .sq-note { background: #f3f8ff; border: 1px dashed #2f7ff0; color: #1c3d6e; padding: 9px 12px; margin-bottom: 12px; line-height: 1.7; font-size: 12.5px; border-radius: 4px; }
-  .sq-empty { padding: 16px; text-align: center; color: #666; background: #f7faff; border: 1px dashed #9db8d6; border-radius: 4px; }
-  .sq-report { border: 1px solid #9db8d6; border-radius: 6px; background: #fff; margin-bottom: 14px; overflow: hidden; }
-  .sq-head { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; background: linear-gradient(#2f7ff0, #1158c8); color: #fff; padding: 7px 11px; font-size: 12.5px; }
-  .sq-pill { background: rgba(255,255,255,.2); border: 1px solid rgba(255,255,255,.45); border-radius: 10px; padding: 1px 8px; font-size: 11.5px; direction: ltr; }
-  .sq-body { padding: 9px 12px; font-size: 12.5px; line-height: 1.8; }
-  .sq-body a { color: #1158c8; font-weight: bold; }
-  .sq-reason { background: #fffbe6; border: 1px solid #e6cf7a; border-radius: 4px; padding: 6px 9px; margin: 6px 0; }
-  .sq-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 7px; padding: 9px 12px; border-top: 1px dashed #c9d8ee; background: #f8fbff; }
-  .sq-form { display: flex; flex-direction: column; gap: 4px; background: #fff; border: 1px solid #d5e2f5; border-radius: 5px; padding: 6px; }
-  .sq-form input[type=text] { width: 100%; box-sizing: border-box; padding: 4px 6px; border: 1px solid #9db8d6; border-radius: 3px; font: inherit; font-size: 12px; }
-  .sq-btn { width: 100%; background: linear-gradient(#2f7ff0, #1158c8); color: #fff; border: 1px solid #0d47a1; border-radius: 4px; padding: 5px 8px; font: inherit; font-size: 12px; font-weight: bold; cursor: pointer; }
-  .sq-btn:hover { filter: brightness(1.08); }
-  .sq-btn.danger { background: linear-gradient(#f05a4f, #c62828); border-color: #8e1b1b; }
-  .sq-btn.warn { background: linear-gradient(#ffb020, #d98200); border-color: #9a5c00; color: #2b1a00; }
-  .sq-btn.ok { background: linear-gradient(#3fbf63, #1f8a3d); border-color: #14642a; }
-  .sq-quick { border: 1px solid #9db8d6; border-radius: 6px; background: #f8fbff; padding: 10px 12px; margin-top: 14px; }
-  .sq-quick h3 { margin: 0 0 8px; color: #1158c8; font-size: 14px; }
-  .sq-quick-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
-  .sq-quick-row label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: bold; color: #1c3d6e; }
-  .sq-quick-row input, .sq-quick-row select { padding: 5px 7px; border: 1px solid #9db8d6; border-radius: 4px; font: inherit; font-size: 12.5px; background: #fff; }
-  .sq-quick-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
-  .sq-quick-btns .sq-btn { width: auto; }
-</style>
-
-<div class="sq-wrap">
-  <div class="sq-top">
-    <div class="sq-who">🛡 المشرف: {{if .StaffUsername}}{{.StaffUsername}}{{else}}—{{end}} <span class="sq-role">{{if .StaffRole}}{{.StaffRole}}{{else}}staff{{end}}</span></div>
-    <div class="sq-links">
-      <a href="/modlog">📜 سجل الإشراف</a>
-      <a href="/">🏠 الرئيسية</a>
-    </div>
+<section class="page-head staff-head">
+  <div>
+    <div class="kicker">RANI <span class="dot">·</span> طابور الإشراف</div>
+    <h1>التبليغات المفتوحة.</h1>
+    <p class="page-lead">مسجل بحال <b dir="ltr">{{.StaffUsername}}</b> — الدور: <span class="tag" dir="ltr">{{.StaffRole}}</span>. ما كاينش IP خام، غير tokens عمياء.</p>
   </div>
-
-  <p class="sq-note">
-    🔒 <strong>الخصوصية:</strong> العناوين IP ما كتّبينش أبداً. المشرفين كيشوفو غير رموز عمياء (blind tokens) مرتبطة بالمشاركات، بلا ما يتكشف العنوان الحقيقي ديال أي زائر.
-  </p>
-
-  <section class="panel">
-    <div class="panel-head">🚩 التبليغات</div>
-    <div class="panel-body">
-      {{if .Reports}}
-        {{range .Reports}}
-        <article class="sq-report" id="report-{{.ID}}">
-          <div class="sq-head">
-            <span>🚩 تبليغ #{{.ID}}</span>
-            <span class="sq-pill">{{.Category}}</span>
-            <span class="sq-pill">{{.Status}}</span>
-            <span class="sq-pill">{{.CreatedAtText}}</span>
-          </div>
-          <div class="sq-body">
-            <div>
-              📁 التصنيف: <a href="/{{.BoardSlug}}/">/{{.BoardSlug}}/</a>
-              &nbsp;|&nbsp; 🧵 الموضوع:
-              {{if .ThreadID}}<a href="/{{.BoardSlug}}/thread/{{.ThreadID}}#p{{.PostNo}}">#{{.ThreadID}}</a>{{else}}—{{end}}
-              &nbsp;|&nbsp; 💬 المشاركة: {{if .ThreadID}}<a href="/{{.BoardSlug}}/thread/{{.ThreadID}}#p{{.PostNo}}">No.{{.PostNo}}</a>{{else}}No.{{.PostNo}}{{end}}
-            </div>
-            <div class="sq-reason">📝 السبب: {{if .Reason}}{{.Reason}}{{else}}<span style="color:#999">بلا سبب</span>{{end}}</div>
-          </div>
-
-          <div class="sq-actions">
-            <form class="sq-form" method="post" action="/staff/action">
-              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-              <input type="hidden" name="action" value="delete">
-              <input type="hidden" name="board" value="{{.BoardSlug}}">
-              <input type="hidden" name="post_no" value="{{.PostNo}}">
-              <input type="hidden" name="thread_id" value="{{.ThreadID}}">
-              <input type="hidden" name="report_id" value="{{.ID}}">
-              <input type="text" name="reason" placeholder="السبب (اختياري)" maxlength="200">
-              <button class="sq-btn danger" type="submit">🗑 حذف المشاركة</button>
-            </form>
-            <form class="sq-form" method="post" action="/staff/action">
-              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-              <input type="hidden" name="action" value="delete_file">
-              <input type="hidden" name="board" value="{{.BoardSlug}}">
-              <input type="hidden" name="post_no" value="{{.PostNo}}">
-              <input type="hidden" name="thread_id" value="{{.ThreadID}}">
-              <input type="hidden" name="report_id" value="{{.ID}}">
-              <input type="text" name="reason" placeholder="السبب (اختياري)" maxlength="200">
-              <button class="sq-btn danger" type="submit">🖼 حذف الملف</button>
-            </form>
-            <form class="sq-form" method="post" action="/staff/action">
-              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-              <input type="hidden" name="action" value="lock">
-              <input type="hidden" name="board" value="{{.BoardSlug}}">
-              <input type="hidden" name="post_no" value="{{.PostNo}}">
-              <input type="hidden" name="thread_id" value="{{.ThreadID}}">
-              <input type="hidden" name="report_id" value="{{.ID}}">
-              <input type="text" name="reason" placeholder="السبب (اختياري)" maxlength="200">
-              <button class="sq-btn warn" type="submit">🔒 قفل الموضوع</button>
-            </form>
-            <form class="sq-form" method="post" action="/staff/action">
-              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-              <input type="hidden" name="action" value="unlock">
-              <input type="hidden" name="board" value="{{.BoardSlug}}">
-              <input type="hidden" name="post_no" value="{{.PostNo}}">
-              <input type="hidden" name="thread_id" value="{{.ThreadID}}">
-              <input type="hidden" name="report_id" value="{{.ID}}">
-              <input type="text" name="reason" placeholder="السبب (اختياري)" maxlength="200">
-              <button class="sq-btn" type="submit">🔓 فتح الموضوع</button>
-            </form>
-            <form class="sq-form" method="post" action="/staff/action">
-              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-              <input type="hidden" name="action" value="sticky">
-              <input type="hidden" name="board" value="{{.BoardSlug}}">
-              <input type="hidden" name="post_no" value="{{.PostNo}}">
-              <input type="hidden" name="thread_id" value="{{.ThreadID}}">
-              <input type="hidden" name="report_id" value="{{.ID}}">
-              <input type="text" name="reason" placeholder="السبب (اختياري)" maxlength="200">
-              <button class="sq-btn" type="submit">📌 تثبيت الموضوع</button>
-            </form>
-            <form class="sq-form" method="post" action="/staff/action">
-              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-              <input type="hidden" name="action" value="unsticky">
-              <input type="hidden" name="board" value="{{.BoardSlug}}">
-              <input type="hidden" name="post_no" value="{{.PostNo}}">
-              <input type="hidden" name="thread_id" value="{{.ThreadID}}">
-              <input type="hidden" name="report_id" value="{{.ID}}">
-              <input type="text" name="reason" placeholder="السبب (اختياري)" maxlength="200">
-              <button class="sq-btn" type="submit">📍 إلغاء التثبيت</button>
-            </form>
-            <form class="sq-form" method="post" action="/staff/action">
-              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-              <input type="hidden" name="action" value="resolve_report">
-              <input type="hidden" name="board" value="{{.BoardSlug}}">
-              <input type="hidden" name="post_no" value="{{.PostNo}}">
-              <input type="hidden" name="thread_id" value="{{.ThreadID}}">
-              <input type="hidden" name="report_id" value="{{.ID}}">
-              <input type="text" name="reason" placeholder="السبب (اختياري)" maxlength="200">
-              <button class="sq-btn ok" type="submit">✅ حل التبليغ</button>
-            </form>
-            <form class="sq-form" method="post" action="/staff/action">
-              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-              <input type="hidden" name="action" value="ban">
-              <input type="hidden" name="board" value="{{.BoardSlug}}">
-              <input type="hidden" name="post_no" value="{{.PostNo}}">
-              <input type="hidden" name="thread_id" value="{{.ThreadID}}">
-              <input type="hidden" name="report_id" value="{{.ID}}">
-              <input type="text" name="reason" placeholder="سبب الحظر" maxlength="200">
-              <button class="sq-btn danger" type="submit">🚫 حظر (blind token)</button>
-            </form>
-          </div>
-        </article>
-        {{end}}
-      {{else}}
-        <div class="sq-empty">ما كاين حتى تبليغ دابا. كلشي هادئ 😌</div>
-      {{end}}
-    </div>
-  </section>
-
-  <section class="sq-quick">
-    <h3>⚡ إشراف سريع (أي تصنيف / أي مشاركة)</h3>
-    <form method="post" action="/staff/action">
+  <div class="staff-head-actions">
+    <a class="btn btn-ghost btn-small" href="/modlog">سجل الإشراف</a>
+    <form method="post" action="/staff/logout" class="inline-form">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-      <div class="sq-quick-row">
-        <label>📁 التصنيف
-          {{if .Boards}}
-          <select name="board" required>
-            {{range .Boards}}<option value="{{.Slug}}">/{{.Slug}}/ — {{.TitleAr}}</option>{{end}}
-          </select>
-          {{else}}
-          <input type="text" name="board" required placeholder="b" dir="ltr">
-          {{end}}
-        </label>
-        <label>💬 رقم المشاركة
-          <input type="number" name="post_no" min="1" required placeholder="123" dir="ltr">
-        </label>
-        <label>🧵 رقم الموضوع
-          <input type="number" name="thread_id" min="0" placeholder="123" dir="ltr">
-        </label>
-        <label>📝 السبب
-          <input type="text" name="reason" maxlength="200" placeholder="السبب (اختياري)">
-        </label>
-      </div>
-      <div class="sq-quick-btns">
-        <button class="sq-btn danger" type="submit" name="action" value="delete">🗑 حذف</button>
-        <button class="sq-btn danger" type="submit" name="action" value="delete_file">🖼 حذف الملف</button>
-        <button class="sq-btn warn" type="submit" name="action" value="lock">🔒 قفل</button>
-        <button class="sq-btn" type="submit" name="action" value="unlock">🔓 فتح</button>
-        <button class="sq-btn" type="submit" name="action" value="sticky">📌 تثبيت</button>
-        <button class="sq-btn" type="submit" name="action" value="unsticky">📍 إلغاء التثبيت</button>
-        <button class="sq-btn ok" type="submit" name="action" value="resolve_report">✅ حل التبليغ</button>
-        <button class="sq-btn danger" type="submit" name="action" value="ban">🚫 حظر</button>
-      </div>
+      <button type="submit" class="btn btn-ghost btn-small">خروج</button>
     </form>
-  </section>
+  </div>
+</section>
+
+{{if .Reports}}
+<div class="report-queue">
+  {{range .Reports}}
+  <article class="report-card">
+    <header class="report-card-head">
+      <span class="tag">#{{.ID}}</span>
+      <a class="tag-board" href="/{{.BoardSlug}}/thread/{{.ThreadID}}#p{{.PostNo}}" dir="ltr">/{{.BoardSlug}}/ · No.{{.PostNo}}</a>
+      <span class="tag">{{.Category}}</span>
+      <time class="mono" dir="ltr">{{.CreatedAtText}}</time>
+    </header>
+    <div class="report-reason"><b>السبب:</b> {{.Reason}}</div>
+    <div class="report-preview">
+      <div class="rp-main">
+        <div class="rp-author">الكاتب: <b>{{if .PostAuthor}}{{.PostAuthor}}{{else}}—{{end}}</b></div>
+        <div class="post-body" dir="auto">{{.PostBody}}</div>
+      </div>
+      {{if .Media}}<img class="rp-thumb" src="{{.Media.ThumbURL}}" alt="" loading="lazy">{{end}}
+    </div>
+    <div class="report-actions">
+      <form method="post" action="/staff/action" class="act-form">
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <input type="hidden" name="board" value="{{.BoardSlug}}"><input type="hidden" name="post_no" value="{{.PostNo}}">
+        <input type="hidden" name="thread_id" value="{{.ThreadID}}"><input type="hidden" name="report_id" value="{{.ID}}">
+        <input type="text" name="reason" maxlength="200" placeholder="سبب الإجراء">
+        <button class="btn btn-small btn-primary" type="submit" name="action" value="delete">حذف المشاركة</button>
+        <button class="btn btn-small btn-ghost" type="submit" name="action" value="delete_file">حذف الصورة</button>
+        <button class="btn btn-small btn-ghost" type="submit" name="action" value="lock">قفل</button>
+        <button class="btn btn-small btn-ghost" type="submit" name="action" value="unlock">فتح</button>
+        <button class="btn btn-small btn-ghost" type="submit" name="action" value="sticky">تثبيت</button>
+        <button class="btn btn-small btn-ghost" type="submit" name="action" value="unsticky">إلغاء التثبيت</button>
+        <button class="btn btn-small danger" type="submit" name="action" value="ban">بان 24س (أعمى)</button>
+        <button class="btn btn-small btn-ghost" type="submit" name="action" value="resolve_report">إغلاق التبليغ</button>
+      </form>
+    </div>
+  </article>
+  {{end}}
 </div>
+{{else}}
+<div class="empty"><p class="empty-title">ما كاينش تبليغات مفتوحة.</p><p>كلشي نقي دابا.</p></div>
+{{end}}
+
+<section class="quick-mod">
+  <h2>إجراء سريع على أي مشاركة</h2>
+  <form method="post" action="/staff/action" class="quick-mod-form">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <label class="field"><span>البورد</span>
+      <select name="board" required>{{range .Boards}}<option value="{{.Slug}}">/{{.Slug}}/ — {{.TitleAr}}</option>{{end}}</select>
+    </label>
+    <label class="field"><span>رقم المشاركة <small>Post No.</small></span><input type="number" name="post_no" min="1" required dir="ltr"></label>
+    <label class="field"><span>السبب</span><input type="text" name="reason" maxlength="200" placeholder="سبب الإجراء"></label>
+    <div class="quick-btns">
+      <button class="btn btn-small btn-primary" type="submit" name="action" value="delete">حذف</button>
+      <button class="btn btn-small btn-ghost" type="submit" name="action" value="delete_file">حذف الصورة</button>
+      <button class="btn btn-small danger" type="submit" name="action" value="ban">بان 24س</button>
+    </div>
+  </form>
+</section>
 {{end}}

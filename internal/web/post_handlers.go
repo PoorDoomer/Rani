@@ -8,6 +8,7 @@ import (
 
 	"github.com/PoorDoomer/Rani/internal/domain"
 	"github.com/PoorDoomer/Rani/internal/live"
+	"github.com/PoorDoomer/Rani/internal/pass"
 	"github.com/PoorDoomer/Rani/internal/store"
 )
 
@@ -21,7 +22,18 @@ func (s *Server) postGuard(w http.ResponseWriter, r *http.Request, board *domain
 	if !s.limiter.Allow(tok, now) {
 		return false, "بزاف ديال المحاولات. تسنى شوية و عاود."
 	}
-	if !s.verifyAntiAbuse(r) {
+	passOK := false
+	passToken := r.Header.Get("X-Pass-Token")
+	if passToken == "" {
+		passToken = s.cookie(r, "rani_pass")
+	}
+	if passToken != "" {
+		if m, sig, err := pass.DecodeToken(passToken); err == nil && s.passSvc.Redeem(m, sig, now) == nil {
+			passOK = true
+			s.setCookie(w, "rani_pass", "", -1, true)
+		}
+	}
+	if !passOK && !s.verifyAntiAbuse(r) {
 		return false, "خاصك تحل التحقق (PoW ولا الحساب) قبل ما تصيفط."
 	}
 	if ban, _ := s.store.FindBan(r.Context(), tok, board.Slug, now); ban != nil {
@@ -42,8 +54,11 @@ func (s *Server) handleCreateThread(w http.ResponseWriter, r *http.Request) {
 		s.redirectFlash(w, r, back, "الطلب كبير بزاف.")
 		return
 	}
+	name := r.FormValue("name")
+	comment := r.FormValue("comment")
+	subject := subjectFor(r, true)
 	if !s.verifyCSRF(r, r.FormValue("csrf_token")) {
-		s.redirectFlash(w, r, back, "انتهت صلاحية الجلسة. عاود جرب.")
+		s.renderBoardError(w, r, board, slug, false, subject, name, comment, "انتهت صلاحية الجلسة. عاود جرب.")
 		return
 	}
 	if r.FormValue("website") != "" {
@@ -51,14 +66,18 @@ func (s *Server) handleCreateThread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ok, msg := s.postGuard(w, r, board); !ok {
-		s.redirectFlash(w, r, back, msg)
+		s.renderBoardError(w, r, board, slug, false, subject, name, comment, msg)
 		return
 	}
-	subject := subjectFor(r, true)
 	op, token, err := s.buildPost(r.Context(), board, r, 0, true)
 	if err != nil {
-		s.redirectFlash(w, r, back, err.Error())
+		s.renderBoardError(w, r, board, slug, false, subject, name, comment, err.Error())
 		return
+	}
+	if useHandle(r) {
+		if m := s.currentMember(r); m != nil {
+			op.VerifiedHandle = m.Handle
+		}
 	}
 	now := time.Now().UTC()
 	thread := &domain.Thread{BoardID: board.ID, Subject: subject, Status: "active", CreatedAt: now, BumpedAt: now}
@@ -70,6 +89,7 @@ func (s *Server) handleCreateThread(w http.ResponseWriter, r *http.Request) {
 	if op.PostNo == 0 {
 		op.PostNo = thread.ID
 	}
+	s.recordPost(now)
 	s.setDeleteCookie(w, op.PostNo, token)
 	s.cache.Clear()
 	for _, id := range archived {
@@ -95,8 +115,10 @@ func (s *Server) handleReply(w http.ResponseWriter, r *http.Request) {
 		s.redirectFlash(w, r, threadURL, "الطلب كبير بزاف.")
 		return
 	}
+	formName := r.FormValue("name")
+	formBody := r.FormValue("comment")
 	if !s.verifyCSRF(r, r.FormValue("csrf_token")) {
-		s.redirectFlash(w, r, threadURL, "انتهت صلاحية الجلسة. عاود جرب.")
+		s.renderThreadError(w, r, board, id, formName, formBody, "انتهت صلاحية الجلسة. عاود جرب.")
 		return
 	}
 	if r.FormValue("website") != "" {
@@ -113,13 +135,18 @@ func (s *Server) handleReply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ok, msg := s.postGuard(w, r, board); !ok {
-		s.redirectFlash(w, r, threadURL, msg)
+		s.renderThreadError(w, r, board, id, formName, formBody, msg)
 		return
 	}
 	post, token, err := s.buildPost(r.Context(), board, r, id, false)
 	if err != nil {
-		s.redirectFlash(w, r, threadURL, err.Error())
+		s.renderThreadError(w, r, board, id, formName, formBody, err.Error())
 		return
+	}
+	if useHandle(r) {
+		if m := s.currentMember(r); m != nil {
+			post.VerifiedHandle = m.Handle
+		}
 	}
 	bump := r.FormValue("sage") == ""
 	updated, err := s.store.CreateReply(r.Context(), board, post, bump)
@@ -131,9 +158,11 @@ func (s *Server) handleReply(w http.ResponseWriter, r *http.Request) {
 		s.redirectFlash(w, r, threadURL, "ما قدرناش نزيدو الرد. عاود جرب.")
 		return
 	}
+	s.recordPost(time.Now())
 	s.setDeleteCookie(w, post.PostNo, token)
 	s.cache.Clear()
-	s.hub.Publish(fmt.Sprintf("%s:%d", slug, id), live.Event{ReplyCount: updated.ReplyCount, PostNo: post.PostNo, Type: "reply"})
+	replyHTML := string(s.renderReplies([]domain.Post{*post}, slug, map[int64][]int64{}, r.FormValue("csrf_token"), r))
+	s.hub.Publish(fmt.Sprintf("%s:%d", slug, id), live.Event{ReplyCount: updated.ReplyCount, PostNo: post.PostNo, Type: "reply", HTML: replyHTML})
 	s.redirectFlash(w, r, fmt.Sprintf("%s#p%d", threadURL, post.PostNo), "")
 }
 

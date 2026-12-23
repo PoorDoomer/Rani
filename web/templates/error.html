@@ -1,9 +1,8 @@
 {{define "content"}}
-<div class="error-box">
-  <div class="error-code">{{.Code}}</div>
-  <p class="error-msg">{{.Message}}</p>
-  <p class="error-actions">
-    <a class="btn" href="/">🏠 رجع للصفحة الرئيسية</a>
-  </p>
-</div>
+<section class="error-page">
+  <div class="error-code mono" dir="ltr">{{.Code}}</div>
+  <h1>{{.Message}}</h1>
+  <p>هاد الصفحة ما كايناش ولا وقع شي مشكل.</p>
+  <a class="btn btn-primary" href="/">رجع للرئيسية <span aria-hidden="true">←</span></a>
+</section>
 {{end}}

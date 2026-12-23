@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/PoorDoomer/Rani/internal/abuse"
@@ -36,6 +37,7 @@ type Server struct {
 	hub          *live.Hub
 	presence     *live.Presence
 	pages        map[string]*template.Template
+	replyTmpl    *template.Template
 	staticVer    string
 	identity     *identity.Resolver
 	csrfSecret   []byte
@@ -50,6 +52,8 @@ type Server struct {
 	postLimiter  *abuse.Limiter
 	cache        *PageCache
 	startedAt    time.Time
+	rateMu       sync.Mutex
+	postWindow   []time.Time
 }
 
 var pageNames = []string{"home", "board", "catalog", "thread", "modlog", "staff_login", "staff_queue", "rules", "search", "error"}
@@ -100,16 +104,20 @@ func (s *Server) loadTemplates() error {
 	if _, err := os.Stat(base); err != nil {
 		return fmt.Errorf("templates not found in %s: %w", s.cfg.TemplatesDir, err)
 	}
+	replyPath := filepath.Join(s.cfg.TemplatesDir, "reply.html")
 	for _, name := range pageNames {
 		page := filepath.Join(s.cfg.TemplatesDir, name+".html")
-		t, err := template.New("base.html").ParseFiles(base, page)
+		t, err := template.New("base.html").ParseFiles(base, replyPath, page)
 		if err != nil {
 			return fmt.Errorf("parse template %s: %w", name, err)
 		}
 		s.pages[name] = t
 	}
+	if rt, err := template.New("reply.html").ParseFiles(filepath.Join(s.cfg.TemplatesDir, "reply.html")); err == nil {
+		s.replyTmpl = rt
+	}
 	// Static asset version from mtime of app.css (cache busting).
-	if st, err := os.Stat(filepath.Join(s.cfg.StaticDir, "app.css")); err == nil {
+	if st, err := os.Stat(filepath.Join(s.cfg.StaticDir, "base.css")); err == nil {
 		s.staticVer = fmt.Sprintf("%d", st.ModTime().Unix())
 	} else {
 		s.staticVer = "1"

@@ -3,6 +3,7 @@ package web
 import (
 	"crypto/subtle"
 	"errors"
+	"html/template"
 	"net/http"
 	"strings"
 	"time"
@@ -22,7 +23,7 @@ func (s *Server) requireStaff(w http.ResponseWriter, r *http.Request) *staffSess
 
 func (s *Server) handleStaffLoginGet(w http.ResponseWriter, r *http.Request) {
 	s.serveCached(w, r, "staff_login", "staff_login", func(csrf string) (any, error) {
-		b := s.viewBase(s.buildBase(w, r, csrf), "دخول الإشراف - TSWIR.ORG", "دخول فريق الإشراف")
+		b := s.viewBase(s.buildBase(w, r, csrf), "دخول الإشراف - RANI", "دخول فريق الإشراف")
 		n, _ := s.store.CountStaff(r.Context())
 		return StaffLoginData{baseData: b, NeedsSetup: n == 0}, nil
 	})
@@ -65,7 +66,7 @@ func (s *Server) handleStaffLoginPost(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) renderStaffLoginError(w http.ResponseWriter, r *http.Request, msg string) {
 	csrf := s.csrfFor(w, r)
-	b := s.viewBase(s.buildBase(w, r, csrf), "دخول الإشراف - TSWIR.ORG", "دخول فريق الإشراف")
+	b := s.viewBase(s.buildBase(w, r, csrf), "دخول الإشراف - RANI", "دخول فريق الإشراف")
 	n, _ := s.store.CountStaff(r.Context())
 	s.renderTemplate(w, r, "staff_login", StaffLoginData{baseData: b, Error: msg, NeedsSetup: n == 0})
 }
@@ -84,21 +85,21 @@ func (s *Server) handleStaffQueue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	csrf := s.csrfFor(w, r)
-	b := s.viewBase(s.buildBase(w, r, csrf), "لوحة الإشراف - TSWIR.ORG", "طابور التبليغات")
+	b := s.viewBase(s.buildBase(w, r, csrf), "لوحة الإشراف - RANI", "طابور التبليغات")
 	data := StaffQueueData{baseData: b}
 	reports, err := s.store.ListReports(r.Context(), "open", 100)
 	if err == nil {
 		for _, rep := range reports {
-			slug := ""
-			if board, err := s.store.GetBoardBySlug(r.Context(), ""); err == nil && board != nil {
-				slug = board.Slug
-			}
-			_ = rep
-			_ = slug
-			data.Reports = append(data.Reports, ReportView{
+			rv := ReportView{
 				ID: rep.ID, PostNo: rep.PostNo, ThreadID: rep.ThreadID, Category: rep.Category,
 				Reason: rep.Reason, Status: rep.Status, CreatedAtText: rep.CreatedAt.UTC().Format("2006-01-02 15:04"),
-			})
+			}
+			if post, perr := s.store.GetPost(r.Context(), rep.BoardID, rep.PostNo); perr == nil && post != nil {
+				rv.PostAuthor = post.AuthorName
+				rv.PostBody = template.HTML(post.BodyHTML)
+				rv.Media = s.mediaView(post.Media)
+			}
+			data.Reports = append(data.Reports, rv)
 		}
 	}
 	// Fill board slugs for reports.

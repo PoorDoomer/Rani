@@ -51,6 +51,10 @@ func mediaErrorMessage(err error) string {
 		return "الصورة فيها بزاف ديال البيكسلات."
 	case errors.Is(err, media.ErrInvalidImage):
 		return "الصورة خايبا ولا فيها مشكل."
+	case errors.Is(err, media.ErrTooManyFrames):
+		return "الصورة المتحركة فيها بزاف ديال الفريمات (الحد 300)."
+	case errors.Is(err, media.ErrAnimationTooLong):
+		return "الصورة المتحركة طويلة بزاف (الحد 15 ثانية)."
 	default:
 		return "ما قدرناش ناخدو الصورة. عاود جرب."
 	}

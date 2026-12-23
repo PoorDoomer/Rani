@@ -1,11 +1,17 @@
 package web
 
-import "time"
+import (
+	"html/template"
+	"time"
+)
 
 type Meta struct {
 	Title       string
 	Description string
 	Canonical   string
+	OGImage     string
+	OGType      string
+	NoIndex     bool
 }
 
 type MemberView struct {
@@ -22,6 +28,8 @@ type MediaView struct {
 	ThumbWidth  int
 	ThumbHeight int
 	SizeBytes   int
+	SizeText    string
+	Dimensions  string
 	IsVideo     bool
 }
 
@@ -35,7 +43,7 @@ type PostView struct {
 	VerifiedHandle   string
 	PosterID         string
 	Subject          string
-	BodyHTML         string
+	BodyHTML         template.HTML
 	OriginalFilename string
 	TimeAgo          string
 	CreatedAt        time.Time
@@ -97,6 +105,8 @@ type baseData struct {
 	Stats         StatsView
 	StaffUsername string
 	StaffRole     string
+	ActiveBoard   string
+	Narrow        bool
 }
 
 type HomeData struct {
@@ -130,11 +140,18 @@ type BoardData struct {
 	ReplyError      string
 }
 
+type ReplyData struct {
+	Post      PostView
+	Backlinks []int64
+	CSRFToken string
+}
+
 type ThreadData struct {
 	baseData
 	Board           BoardView
 	Thread          ThreadView
 	Posts           []PostView
+	RepliesHTML     template.HTML
 	Backlinks       map[int64][]int64
 	PostAction      string
 	PowChallenge    string
@@ -174,6 +191,9 @@ type ReportView struct {
 	Reason        string
 	Status        string
 	CreatedAtText string
+	PostAuthor    string
+	PostBody      template.HTML
+	Media         *MediaView
 }
 
 type StaffLoginData struct {
@@ -197,7 +217,7 @@ type SearchResultView struct {
 	ThreadID   int64
 	PostNo     int64
 	Author     string
-	BodyHTML   string
+	BodyHTML   template.HTML
 	TimeAgo    string
 }
 

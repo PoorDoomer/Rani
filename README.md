@@ -1,7 +1,7 @@
-# Rani — TSWIR.ORG
+# RANI — راني
 
-**منصة صور مغربية حرة و مجهولة — Moroccan anonymous imageboard with a classic early-2000s Web 1.0 vibe.**
-رشا / راني (Rani) هي صورة-بورد مغربية على طريقة 4chan: بلا تسجيل، بلا تتبع، و كلشي كيهضر بحرية باسم **Charmol**. تصفح، نشر، و ردود خدامين حتى بلا JavaScript، و التصميم مستلهم من المواقع المغربية القديمة (TSWIR.ORG) بالدارجة، العربية، الأمازيغية، الفرنسية و الإنجليزية.
+**منصة صور مغربية حرة و مجهولة — Minimalist Brutalist Moroccan anonymous imageboard.**
+راني (RANI) هي صورة-بورد مغربية على طريقة 4chan: بلا تسجيل، بلا تتبع، و كلشي كيهضر بحرية باسم **Charmol**. تصفح، نشر، و ردود خدامين حتى بلا JavaScript، بتصميم بروتاليست مينيمالي عربي/لاتيني حديث، و بالدارجة، العربية، الأمازيغية، الفرنسية و الإنجليزية.
 
 > Production domain: **https://rani.bnadm.com** · Optional member identity: **https://identity.bnadm.com/api/auth** (identity-desu OIDC)
 
@@ -15,7 +15,8 @@ Rani is a lightweight, anonymous-first imageboard written in Go:
 - **No-JS core** — reading, posting, replying and navigation work without JavaScript; JS only enhances (PoW solving, quote previews, inline image expand, SSE live updates).
 - **Privacy-first** — raw IP addresses are never stored; IPs are keyed-hashed into blind tokens; reverse proxy access logs are discarded; uploaded images are sanitized (EXIF/GPS stripped, re-encoded).
 - **Self-hosted anti-abuse** — adaptive proof-of-work, a No-JS arithmetic CAPTCHA, and in-memory rate limiting. No Google reCAPTCHA, no third-party trackers.
-- **Retro Moroccan RTL UI** — 1000px centered layout, glossy blue/orange/green panels, Tahoma/Arabic typography, Darija/Arabic/French/English content.
+- **Minimalist Brutalist design system** — obsidian dark-first + light toggle, sharp 0px geometry, vermilion accent, self-hosted `IBM Plex Sans Arabic` + `IBM Plex Mono`, bulletproof RTL/bidi isolation, full mobile responsiveness, instant client-side feed/catalog sorting and filtering.
+- **First-class imageboard UX** — visible composer with drag/drop + `Ctrl+V` paste preview, hidden-for-JS PoW with No-JS CAPTCHA fallback, live SSE reply appending without reload, inline lightbox, hover quote previews, local post hiding, `(نتا)` own-post marker, reporting UI, animated GIF support, OpenGraph cards, PWA manifest, hash-chained public modlog.
 - **Optional pseudonymous members** — login via **identity-desu** OIDC (no email/phone collected by Rani); posting stays anonymous unless the user opts in.
 - **Isolated staff moderation** — separate staff accounts with roles (`janitor`, `mod`, `gmod`, `admin`), report queue, TOTP, and a public hash-chained `/modlog`.
 - **Single binary + PostgreSQL** — one `rani` web binary and one `ranictl` admin CLI; `memory` driver for development.
@@ -26,7 +27,7 @@ Rani is a lightweight, anonymous-first imageboard written in Go:
 | :--- | :--- |
 | Boards & threads | Bump-ordered boards, catalog view, thread pages, quoting (`>>123`), backlinks, stickies/locks, auto-archive/pruning |
 | Identity | Default `Charmol` persona, classic & secure tripcodes, thread-scoped poster IDs, anonymous self-delete tokens |
-| Media | Content-addressed deduplicated uploads, image validation/re-encoding, safe display |
+| Media | Content-addressed deduplicated uploads, image validation/re-encoding, animated GIF preservation (stripped & re-encoded), static WebP thumbnails, safe display |
 | Anti-abuse | Signed PoW challenges, arithmetic CAPTCHA, token-bucket rate limiting, reports |
 | Moderation | Staff queue, delete/lock/sticky/ban actions, anonymized hash-chained modlog (`/modlog`) |
 | Members | Optional OIDC login through identity-desu; anonymous posting always available |
@@ -166,7 +167,6 @@ Rani/
 ├── web/                    # templates/ (Go html/template) and static/ (CSS, JS)
 ├── docs/
 │   ├── DEPLOYMENT.md       # Production runbook
-│   └── frontend-spec.md    # Retro TSWIR.ORG UI contract
 ├── deploy/
 │   ├── Caddyfile.rani      # Caddy site block for rani.bnadm.com
 │   └── compose/

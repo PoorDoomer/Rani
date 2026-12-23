@@ -7,7 +7,11 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
+
+	"github.com/PoorDoomer/Rani/internal/abuse"
 )
 
 func (s *Server) buildBase(w http.ResponseWriter, r *http.Request, csrf string) baseData {
@@ -26,6 +30,11 @@ func (s *Server) buildBase(w http.ResponseWriter, r *http.Request, csrf string) 
 		b.Boards = s.boardViews(boards)
 	}
 	if st, err := s.store.GetStats(r.Context()); err == nil {
+		now := time.Now().Unix()
+		s.presence.Touch(hmacHex(s.ipSecret, "presence", s.blindToken(r))[:16], now)
+		if n := s.presence.Count(now); n > st.OnlineNow {
+			st.OnlineNow = n
+		}
 		b.Stats = s.statsView(st)
 	}
 	return b
@@ -35,12 +44,22 @@ func (s *Server) viewBase(b baseData, title, desc string) baseData {
 	b.Meta.Title = title
 	b.Meta.Description = desc
 	if b.Meta.Title == "" {
-		b.Meta.Title = "TSWIR.ORG :: صور ، ضحَك ، و كلام زوين !"
+		b.Meta.Title = "RANI — منصة مغربية حرة و مجهولة"
+	}
+	if b.Meta.OGImage == "" {
+		b.Meta.OGImage = s.baseURL() + "/static/og.png"
+	}
+	if b.Meta.OGType == "" {
+		b.Meta.OGType = "website"
 	}
 	return b
 }
 
 func (s *Server) renderTemplate(w http.ResponseWriter, r *http.Request, page string, data any) {
+	s.renderTemplateStatus(w, r, http.StatusOK, page, data)
+}
+
+func (s *Server) renderTemplateStatus(w http.ResponseWriter, r *http.Request, status int, page string, data any) {
 	t, ok := s.pages[page]
 	if !ok {
 		http.Error(w, "template missing", http.StatusInternalServerError)
@@ -54,6 +73,7 @@ func (s *Server) renderTemplate(w http.ResponseWriter, r *http.Request, page str
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "private, no-store")
+	w.WriteHeader(status)
 	_, _ = w.Write(buf.Bytes())
 }
 
@@ -104,14 +124,20 @@ func (s *Server) serveCached(w http.ResponseWriter, r *http.Request, key, page s
 
 func (s *Server) writeCached(w http.ResponseWriter, r *http.Request, body []byte, etag, csrf string) {
 	h := w.Header()
-	h.Set("ETag", etag)
-	h.Set("Cache-Control", "public, max-age=3, stale-while-revalidate=30, stale-if-error=300")
-	if r.Header.Get("If-None-Match") == etag {
-		w.WriteHeader(http.StatusNotModified)
-		return
+	hasTokens := bytes.Contains(body, []byte(PowChallengePlaceholder))
+	if !hasTokens {
+		h.Set("ETag", etag)
+		h.Set("Cache-Control", "public, max-age=3, stale-while-revalidate=30, stale-if-error=300")
+		if r.Header.Get("If-None-Match") == etag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	} else {
+		// Pages containing posting forms embed fresh anti-abuse tokens per response.
+		h.Set("Cache-Control", "private, no-cache, must-revalidate")
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	out := bytes.ReplaceAll(body, []byte(CSRFPlaceholder), []byte(csrf))
+	out := s.injectFreshTokens(body, csrf)
 	_, _ = w.Write(out)
 }
 
@@ -120,9 +146,38 @@ func etagOf(b []byte) string {
 	return `"` + hex.EncodeToString(sum[:12]) + `"`
 }
 
+const (
+	PowChallengePlaceholder    = "RANI_POW_CHALLENGE_PLACEHOLDER"
+	PowDifficultyPlaceholder   = "RANI_POW_DIFFICULTY_PLACEHOLDER"
+	PowExpiresPlaceholder      = "RANI_POW_EXPIRES_PLACEHOLDER"
+	PowSigPlaceholder          = "RANI_POW_SIG_PLACEHOLDER"
+	CaptchaTokenPlaceholder    = "RANI_CAPTCHA_TOKEN_PLACEHOLDER"
+	CaptchaQuestionPlaceholder = "RANI_CAPTCHA_QUESTION_PLACEHOLDER"
+)
+
+func (s *Server) injectFreshTokens(body []byte, csrf string) []byte {
+	now := time.Now()
+	ch := s.issuePoW(now)
+	ctok, a, b := s.captcha.Issue(now)
+	repl := strings.NewReplacer(
+		CSRFPlaceholder, csrf,
+		PowChallengePlaceholder, ch.ID,
+		PowDifficultyPlaceholder, strconv.Itoa(ch.Difficulty),
+		PowExpiresPlaceholder, strconv.FormatInt(ch.ExpiresAt, 10),
+		PowSigPlaceholder, ch.Sig,
+		CaptchaTokenPlaceholder, ctok,
+		CaptchaQuestionPlaceholder, abuse.QuestionAr(a, b),
+	)
+	out := repl.Replace(string(body))
+	// Difficulty and expiry are integers in the templates (cached pages render 0).
+	out = strings.ReplaceAll(out, `name="pow_difficulty" value="0"`, `name="pow_difficulty" value="`+strconv.Itoa(ch.Difficulty)+`"`)
+	out = strings.ReplaceAll(out, `name="pow_expires" value="0"`, `name="pow_expires" value="`+strconv.FormatInt(ch.ExpiresAt, 10)+`"`)
+	return []byte(out)
+}
+
 func (s *Server) renderError(w http.ResponseWriter, r *http.Request, code int, msg string) {
 	csrf := s.csrfFor(w, r)
-	data := ErrorData{baseData: s.viewBase(s.buildBase(w, r, csrf), "خطأ | TSWIR.ORG", msg), Code: code, Message: msg}
+	data := ErrorData{baseData: s.viewBase(s.buildBase(w, r, csrf), "خطأ | RANI", msg), Code: code, Message: msg}
 	t, ok := s.pages["error"]
 	if !ok {
 		http.Error(w, msg, code)

@@ -9,6 +9,7 @@ type Event struct {
 	ReplyCount int    `json:"reply_count"`
 	PostNo     int64  `json:"post_no,omitempty"`
 	Type       string `json:"type,omitempty"`
+	HTML       string `json:"html,omitempty"`
 }
 
 type Hub struct {
@@ -52,21 +53,31 @@ func (h *Hub) Publish(key string, ev Event) {
 	}
 }
 
-// Presence tracks approximate online counts per key with TTL-free peers.
+// Presence tracks approximate online visitors (blind-token keys, 5m window).
 type Presence struct {
 	mu    sync.Mutex
-	peers map[string]map[string]int64
+	peers map[string]int64
 }
 
 func NewPresence() *Presence {
-	return &Presence{peers: make(map[string]map[string]int64)}
+	return &Presence{peers: make(map[string]int64)}
 }
 
 func (p *Presence) Touch(peer string, now int64) {
+	if peer == "" {
+		return
+	}
 	p.mu.Lock()
-	p.peers["online"] = map[string]int64{peer: now}
-	if len(p.peers["online"]) > 5000 {
-		p.peers["online"] = map[string]int64{peer: now}
+	p.peers[peer] = now
+	if len(p.peers) > 20000 {
+		for k, ts := range p.peers {
+			if now-ts >= 300 {
+				delete(p.peers, k)
+			}
+		}
+		if len(p.peers) > 20000 {
+			p.peers = map[string]int64{peer: now}
+		}
 	}
 	p.mu.Unlock()
 }
@@ -75,9 +86,11 @@ func (p *Presence) Count(now int64) int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	n := 0
-	for _, ts := range p.peers["online"] {
+	for k, ts := range p.peers {
 		if now-ts < 300 {
 			n++
+		} else {
+			delete(p.peers, k)
 		}
 	}
 	return n

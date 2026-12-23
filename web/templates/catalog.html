@@ -1,103 +1,90 @@
 {{define "content"}}
-<div class="board-head">
-  <div class="board-title-row">
-    <h1 class="board-title">{{.Board.TitleAr}} — الكتالوج</h1>
-    <a class="view-toggle" href="/{{.Board.Slug}}/">عرض عادي</a>
+<section class="board-head">
+  <div class="crumbs" dir="ltr"><a href="/">RANI</a><span>/</span><a href="/{{.Board.Slug}}/">/{{.Board.Slug}}/</a><span>/</span><span>catalog</span></div>
+  <div class="board-head-row">
+    <div>
+      <h1 class="board-title">{{.Board.TitleAr}} <span class="slug-mono" dir="ltr">/{{.Board.Slug}}/</span></h1>
+      <p class="board-desc">{{.Board.DescriptionAr}}</p>
+    </div>
+    <div class="board-actions">
+      <a class="btn btn-ghost" href="/{{.Board.Slug}}/">عرض عادي</a>
+      <a class="btn btn-ghost" href="#new-thread">موضوع جديد</a>
+    </div>
   </div>
-  <p class="board-desc">{{.Board.DescriptionAr}}</p>
-</div>
+</section>
 
-<details class="new-thread" id="new-thread"{{if .FormError}} open{{end}}>
-  <summary>✍️ بدا موضوع جديد</summary>
-  <form class="post-form" method="post" action="{{.PostAction}}" enctype="multipart/form-data">
+<details class="composer-collapse" id="new-thread"{{if .FormError}} open{{end}}>
+  <summary><span>+ بدا موضوع جديد</span><span class="mono">NEW THREAD</span></summary>
+  {{if .FormError}}<div class="form-error" role="alert">{{.FormError}}</div>{{end}}
+  <form class="composer-form" method="post" action="{{.PostAction}}" enctype="multipart/form-data" data-composer>
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-    {{if .FormError}}<div class="form-error">{{.FormError}}</div>{{end}}
-
-    <div class="field">
-      <label for="nt-name">الإسم (اختياري)</label>
-      <input id="nt-name" type="text" name="name" value="{{.FormName}}" placeholder="Charmol" maxlength="48" autocomplete="off">
-    </div>
-
-    <div class="field">
-      <label for="nt-subject">الموضوع</label>
-      <input id="nt-subject" type="text" name="subject" value="{{.FormSubject}}" maxlength="120" autocomplete="off">
-    </div>
-
-    <div class="field">
-      <label for="nt-comment">التعليق</label>
-      <textarea id="nt-comment" name="comment" rows="6" maxlength="8000">{{.FormBody}}</textarea>
-    </div>
-
-    <div class="field">
-      <label for="nt-file">الصورة (اختياري)</label>
-      <input id="nt-file" type="file" name="file" accept="image/jpeg,image/png,image/webp,image/gif">
-    </div>
-
-    <div class="field field-check">
-      <label class="check-label"><input type="checkbox" name="spoiler" value="1"> صورة مخفية (spoiler)</label>
-    </div>
-
-    <div class="field">
-      <label for="nt-captcha">{{.CaptchaQuestion}}</label>
-      <input id="nt-captcha" type="text" name="captcha_answer" maxlength="16" autocomplete="off">
-    </div>
-
     <input type="hidden" name="pow_challenge" value="{{.PowChallenge}}">
     <input type="hidden" name="pow_difficulty" value="{{.PowDifficulty}}">
     <input type="hidden" name="pow_expires" value="{{.PowExpires}}">
     <input type="hidden" name="pow_sig" value="{{.PowSig}}">
     <input type="hidden" name="pow_nonce" value="">
     <input type="hidden" name="captcha_token" value="{{.CaptchaToken}}">
-
-    <div class="form-actions">
-      <button type="submit" class="submit-btn">أرسل الموضوع</button>
+    <input class="hp-field" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <div class="field-row">
+      <label class="field"><span>الإسم <small>اختياري</small></span><input type="text" name="name" value="{{.FormName}}" placeholder="Charmol" maxlength="48" autocomplete="off" dir="auto"></label>
+      <label class="field"><span>الموضوع <small>اختياري</small></span><input type="text" name="subject" value="{{.FormSubject}}" maxlength="120" autocomplete="off" dir="auto"></label>
+    </div>
+    <div class="composer-body">
+      <label class="field field-comment"><span>المحتوى</span><textarea name="comment" rows="5" maxlength="8000" placeholder="كتب هنا…" dir="auto">{{.FormBody}}</textarea></label>
+      <div class="composer-side">
+        <label class="dropzone" data-dropzone>
+          <input type="file" name="file" accept="image/jpeg,image/png,image/webp,image/gif" data-file-input>
+          <span class="dropzone-icon" aria-hidden="true">+</span>
+          <span class="dropzone-text">{{if .Board.ImageRequiredOP}}زيد صورة <small>ضرورية</small>{{else}}زيد صورة <small>اختيارية</small>{{end}}</span>
+          <span class="dropzone-hint">اسحب، ولا paste بـ Ctrl+V</span>
+          <span class="drop-preview" data-drop-preview hidden></span>
+        </label>
+        <div class="check-row">
+          <label class="check"><input type="checkbox" name="spoiler" value="1"> صورة مخفية</label>
+          {{if .Member}}<label class="check"><input type="checkbox" name="use_handle" value="1"> نشر باسمي <span dir="ltr">@{{.Member.Handle}}</span></label>{{end}}
+        </div>
+      </div>
+    </div>
+    <div class="captcha-block">
+      <label class="field"><span>تحقق بسيط <small>إلا ما خدمش JavaScript</small></span>
+        <span class="captcha-row"><span class="captcha-q">{{.CaptchaQuestion}}</span><input type="text" name="captcha_answer" maxlength="16" inputmode="numeric" autocomplete="off"></span>
+      </label>
+    </div>
+    <div class="composer-foot">
+      <span class="pow-note" data-pow-note aria-live="polite"></span>
+      <button type="submit" class="btn btn-primary">أرسل الموضوع <span aria-hidden="true">←</span></button>
     </div>
   </form>
 </details>
 
-<div class="sec-h">
-  <span>الكتالوج</span>
-  <span class="more">&raquo;&raquo;</span>
+<div class="catalog-toolbar">
+  <h2>الكتالوج <span class="mono" dir="ltr">{{len .Threads}}</span></h2>
+  <div class="catalog-tools">
+    <input type="search" placeholder="فلتر المواضيع…" data-catalog-filter aria-label="فلتر المواضيع" autocomplete="off">
+    <select data-catalog-sort aria-label="ترتيب">
+      <option value="bump">آخر تحديث</option>
+      <option value="replies">الأكثر ردود</option>
+      <option value="new">الجدد</option>
+    </select>
+  </div>
 </div>
-<div class="catalog-grid">
+
+<div class="catalog-grid" data-catalog>
   {{range .Threads}}
-  <article class="cat-card">
+  <article class="cat-card" data-replies="{{.ReplyCount}}" data-bumped="{{.BumpedAt.Unix}}" data-created="{{.CreatedAt.Unix}}" data-search="{{.Subject}} {{.OP.AuthorName}} {{.BoardSlug}}">
     <a class="cat-thumb" href="/{{.BoardSlug}}/thread/{{.ID}}">
-      {{if .OP.Media}}
-      <img src="{{.OP.Media.ThumbURL}}" alt="{{if .Subject}}{{.Subject}}{{else}}صورة بلا عنوان{{end}}" loading="lazy">
-      {{else}}
-      <span class="thumb-placeholder" aria-hidden="true">🖼️</span>
-      {{end}}
+      {{if .OP.Media}}<img src="{{.OP.Media.ThumbURL}}" alt="" loading="lazy">{{else}}<span class="thumb-blank">/{{.BoardSlug}}/</span>{{end}}
+      {{if .IsSticky}}<span class="tag tag-pin cat-tag">مثبت</span>{{end}}
+      {{if .IsLocked}}<span class="tag cat-tag">مسدود</span>{{end}}
     </a>
     <div class="cat-info">
-      <h3 class="cat-title">
-        <a href="/{{.BoardSlug}}/thread/{{.ID}}">{{if .Subject}}{{.Subject}}{{else}}بلا عنوان{{end}}</a>
-        {{if .IsSticky}}<span class="tag sticky">📌</span>{{end}}
-        {{if .IsLocked}}<span class="tag locked">🔒</span>{{end}}
-      </h3>
-      <div class="cat-meta">
-        <span>💬 {{.ReplyCount}}</span>
-        <span>🖼️ {{.ImageCount}}</span>
-      </div>
-      <div class="cat-meta">
-        <span class="k">آخر تحديث:</span> {{.OP.TimeAgo}}
-      </div>
+      <h3 class="cat-title"><a href="/{{.BoardSlug}}/thread/{{.ID}}">{{if .Subject}}{{.Subject}}{{else}}بلا عنوان{{end}}</a></h3>
+      <div class="cat-meta mono" dir="ltr"><span>R:{{.ReplyCount}}</span><span>I:{{.ImageCount}}</span></div>
     </div>
   </article>
   {{else}}
-  <div class="empty">ما كاينش مواضيع فهاد التصنيف دابا. <a href="#new-thread">بدا موضوع جديد</a>.</div>
+  <div class="empty"><p class="empty-title">ما كاينش مواضيع هنا.</p><p><a href="#new-thread">بدا موضوع جديد</a></p></div>
   {{end}}
 </div>
-
-{{if or .PrevURL .NextURL}}
-<nav class="pagination" aria-label="الصفحات">
-  {{if .PrevURL}}<a class="prev" href="{{.PrevURL}}">&laquo; السابق</a>{{end}}
-  <span class="pages">صفحة {{.Page}}{{if .TotalPages}} من {{.TotalPages}}{{end}}</span>
-  {{if .NextURL}}<a class="next" href="{{.NextURL}}">التالي &raquo;</a>{{end}}
-</nav>
-{{end}}
-
-<div class="posts-foot">
-  <a href="/{{.Board.Slug}}/">عرض عادي</a>
-</div>
+<div class="catalog-empty" data-catalog-empty hidden>ما كاينش نتائج لهاد الفلتر.</div>
 {{end}}
