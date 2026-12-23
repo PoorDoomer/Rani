@@ -181,7 +181,8 @@ func (p *PostgresStore) UpsertMedia(ctx context.Context, m *domain.Media) (*doma
 			thumb_width, thumb_height, phash, ref_count, is_banned)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,1,FALSE)
 		ON CONFLICT (hash) DO UPDATE SET ref_count = media_blobs.ref_count + 1
-		RETURNING `+mediaCols,
+		RETURNING hash, mime_type, size_bytes, width, height, duration_ms,
+			thumb_width, thumb_height, phash, ref_count, is_banned, created_at`,
 		m.BLAKE3, m.MimeType, m.SizeBytes, m.Width, m.Height, m.DurationMs,
 		m.ThumbWidth, m.ThumbHeight, m.PHash)
 	out, err := scanMedia(row)
